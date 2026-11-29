@@ -1,0 +1,246 @@
+{
+  "accepted": true,
+  "archive": "p4_return_20261128T010930Z_2128.tar.gz",
+  "archive_sha256": "25812d94d1cfef85ebc9bcd7dfc21695d984c9d97ed0897e195bb2cf1540fc76",
+  "files_verified": 14,
+  "formal_updates": 160000,
+  "jobs": {
+    "dinov2_vitl14_hpi_p16_A0_s0": {
+      "summary": {
+        "identity": {
+          "git_sha": "26700d089e1cda17c81396630ca9122e590ef2d4",
+          "rein_sha": "dc063429c4dadc0da9c6252b3db22fc55a9882ab",
+          "arm": "A0",
+          "backbone": "dinov2_vitl14_hpi_p16",
+          "weight_files": {
+            "/root/autodl-tmp/pretrained/dinov2_vitl14/dinov2_vitl14_hpi_p16.pth": "054d08a7c672f07ee290f5202290d9807b3ae026e201263edbab284aad96d6af"
+          },
+          "runtime": {
+            "torch": "2.7.0+cu128",
+            "cuda": "12.8",
+            "transformers": "4.56.1",
+            "mmcv": "2.1.0",
+            "mmdet": "3.3.0",
+            "mmengine": "0.10.7",
+            "mmseg": "1.2.2"
+          },
+          "seed": 0,
+          "recipe": {
+            "layers": [],
+            "aux_weight": 0.0
+          },
+          "config_sha256": "486d5b9edf1c3b9f0a7764857280ea19ce990a9a333236182bf162c978cef21c",
+          "source": {
+            "manifest_sha256": {
+              "gta5_source_train.txt": "c33c1316eb1e547199aa0be79f749d6af9a7c8a39d6ab40313e410b1fe021ac9",
+              "gta5_source_val.txt": "57dec87d8081f50162e29738a7052cd014404d23bf6cd2268c77b23bc0f011cb"
+            },
+            "train_count": 22469,
+            "val_count": 2497,
+            "source_validation": "gta5_holdout",
+            "target_data_accessed": false
+          },
+          "source_batch": 4,
+          "schedule_updates": 40000,
+          "aux": 0.0,
+          "precision": "bf16_backbone_fp32_head",
+          "source_selection": "highest GTA5 holdout mIoU, earliest step for ties"
+        },
+        "completed_updates": 40000,
+        "candidate_sha256": {
+          "source_candidate_10000.pt": "24d300e6ea78b9c5d7047575ecd73890bf109f25668a62175bdf91a0671a6e52",
+          "source_candidate_20000.pt": "c2fd7deddee739ef422699541d13c3a0060d59d127e8e6b91e9c6db7b3cc4495",
+          "source_candidate_30000.pt": "9969ed5de822c2688ee1768760c950cd0fdf41281e8dbb50326a5479712e6b0a",
+          "source_candidate_40000.pt": "7b9422969fcad36517cc3a1c353325aa96c23e72cc132f10a27948e861cfce01"
+        },
+        "decoder_initial_sha256": "2e9f6daf07b4051bb3e2ed9e6762ee9ac5c6793d18f88ec0c061688072d7689a",
+        "target_data_accessed": false
+      },
+      "workers": 10,
+      "median_source_images_per_s": 10.710738298403468,
+      "max_reserved_gib": 5.537109375
+    },
+    "dinov2_vitl14_hpi_p16_A4_s0": {
+      "summary": {
+        "identity": {
+          "git_sha": "26700d089e1cda17c81396630ca9122e590ef2d4",
+          "rein_sha": "dc063429c4dadc0da9c6252b3db22fc55a9882ab",
+          "arm": "A4",
+          "backbone": "dinov2_vitl14_hpi_p16",
+          "weight_files": {
+            "/root/autodl-tmp/pretrained/dinov2_vitl14/dinov2_vitl14_hpi_p16.pth": "054d08a7c672f07ee290f5202290d9807b3ae026e201263edbab284aad96d6af"
+          },
+          "runtime": {
+            "torch": "2.7.0+cu128",
+            "cuda": "12.8",
+            "transformers": "4.56.1",
+            "mmcv": "2.1.0",
+            "mmdet": "3.3.0",
+            "mmengine": "0.10.7",
+            "mmseg": "1.2.2"
+          },
+          "seed": 0,
+          "recipe": {
+            "layers": [
+              12,
+              16,
+              20,
+              24
+            ],
+            "aux_weight": 0.1
+          },
+          "config_sha256": "486d5b9edf1c3b9f0a7764857280ea19ce990a9a333236182bf162c978cef21c",
+          "source": {
+            "manifest_sha256": {
+              "gta5_source_train.txt": "c33c1316eb1e547199aa0be79f749d6af9a7c8a39d6ab40313e410b1fe021ac9",
+              "gta5_source_val.txt": "57dec87d8081f50162e29738a7052cd014404d23bf6cd2268c77b23bc0f011cb"
+            },
+            "train_count": 22469,
+            "val_count": 2497,
+            "source_validation": "gta5_holdout",
+            "target_data_accessed": false
+          },
+          "source_batch": 4,
+          "schedule_updates": 40000,
+          "aux": 0.1,
+          "precision": "bf16_backbone_fp32_head",
+          "source_selection": "highest GTA5 holdout mIoU, earliest step for ties"
+        },
+        "completed_updates": 40000,
+        "candidate_sha256": {
+          "source_candidate_10000.pt": "56b69fb3aa914b30dec0dc46f3e4cf2ff8b27c325229bad66c356125525646a0",
+          "source_candidate_20000.pt": "2dabc4030ec28280bd1c1cb770a7580de8f54b54e1502b5c858f4ea65877eb2b",
+          "source_candidate_30000.pt": "b389d969a662f9ab7b2bab5ae40efc7dccb9ebdb04228c244c3fba102ab0e382",
+          "source_candidate_40000.pt": "a2cf0c2276f4955d060d2dccf37e01ce4b5dcf1ebaea6a72f3a0623deda14327"
+        },
+        "decoder_initial_sha256": "2e9f6daf07b4051bb3e2ed9e6762ee9ac5c6793d18f88ec0c061688072d7689a",
+        "target_data_accessed": false
+      },
+      "workers": 10,
+      "median_source_images_per_s": 9.031593996232619,
+      "max_reserved_gib": 7.283203125
+    },
+    "dinov3_vitl16_A0_s0": {
+      "summary": {
+        "identity": {
+          "git_sha": "26700d089e1cda17c81396630ca9122e590ef2d4",
+          "rein_sha": "dc063429c4dadc0da9c6252b3db22fc55a9882ab",
+          "arm": "A0",
+          "backbone": "dinov3_vitl16",
+          "weight_files": {
+            "/root/autodl-tmp/pretrained/dinov3_vitl16/config.json": "135ecd23e34a70b6fbed8b083fdecb319b7e3a54e3d849258bbe4ddcf1783bb5",
+            "/root/autodl-tmp/pretrained/dinov3_vitl16/model.safetensors": "dcb2e45127cccbf1601e5f42fef165eea275c8e5213197e8dcf3f48822718179"
+          },
+          "runtime": {
+            "torch": "2.7.0+cu128",
+            "cuda": "12.8",
+            "transformers": "4.56.1",
+            "mmcv": "2.1.0",
+            "mmdet": "3.3.0",
+            "mmengine": "0.10.7",
+            "mmseg": "1.2.2"
+          },
+          "seed": 0,
+          "recipe": {
+            "layers": [],
+            "aux_weight": 0.0
+          },
+          "config_sha256": "486d5b9edf1c3b9f0a7764857280ea19ce990a9a333236182bf162c978cef21c",
+          "source": {
+            "manifest_sha256": {
+              "gta5_source_train.txt": "c33c1316eb1e547199aa0be79f749d6af9a7c8a39d6ab40313e410b1fe021ac9",
+              "gta5_source_val.txt": "57dec87d8081f50162e29738a7052cd014404d23bf6cd2268c77b23bc0f011cb"
+            },
+            "train_count": 22469,
+            "val_count": 2497,
+            "source_validation": "gta5_holdout",
+            "target_data_accessed": false
+          },
+          "source_batch": 4,
+          "schedule_updates": 40000,
+          "aux": 0.0,
+          "precision": "bf16_backbone_fp32_head",
+          "source_selection": "highest GTA5 holdout mIoU, earliest step for ties"
+        },
+        "completed_updates": 40000,
+        "candidate_sha256": {
+          "source_candidate_10000.pt": "530bce0ea73249232607725d851ad0ef44903b784d30fc270abb82030a09e6dc",
+          "source_candidate_20000.pt": "4879a6ae180982970815ac4af5528d2839786c15a0ea9b9bd0f5d6ec8bca5b90",
+          "source_candidate_30000.pt": "379f83e08a5e696afaccff4f05219ed0afc6dcf2359dfc6cb920d82b9bf59970",
+          "source_candidate_40000.pt": "39d38f542d330234e44af8f2f9587d8ff3d8dacd88fdb856c122abfc8a0d3eae"
+        },
+        "decoder_initial_sha256": "2e9f6daf07b4051bb3e2ed9e6762ee9ac5c6793d18f88ec0c061688072d7689a",
+        "target_data_accessed": false
+      },
+      "workers": 10,
+      "median_source_images_per_s": 10.23673252886238,
+      "max_reserved_gib": 5.57421875
+    },
+    "dinov3_vitl16_A4_s0": {
+      "summary": {
+        "identity": {
+          "git_sha": "26700d089e1cda17c81396630ca9122e590ef2d4",
+          "rein_sha": "dc063429c4dadc0da9c6252b3db22fc55a9882ab",
+          "arm": "A4",
+          "backbone": "dinov3_vitl16",
+          "weight_files": {
+            "/root/autodl-tmp/pretrained/dinov3_vitl16/config.json": "135ecd23e34a70b6fbed8b083fdecb319b7e3a54e3d849258bbe4ddcf1783bb5",
+            "/root/autodl-tmp/pretrained/dinov3_vitl16/model.safetensors": "dcb2e45127cccbf1601e5f42fef165eea275c8e5213197e8dcf3f48822718179"
+          },
+          "runtime": {
+            "torch": "2.7.0+cu128",
+            "cuda": "12.8",
+            "transformers": "4.56.1",
+            "mmcv": "2.1.0",
+            "mmdet": "3.3.0",
+            "mmengine": "0.10.7",
+            "mmseg": "1.2.2"
+          },
+          "seed": 0,
+          "recipe": {
+            "layers": [
+              12,
+              16,
+              20,
+              24
+            ],
+            "aux_weight": 0.1
+          },
+          "config_sha256": "486d5b9edf1c3b9f0a7764857280ea19ce990a9a333236182bf162c978cef21c",
+          "source": {
+            "manifest_sha256": {
+              "gta5_source_train.txt": "c33c1316eb1e547199aa0be79f749d6af9a7c8a39d6ab40313e410b1fe021ac9",
+              "gta5_source_val.txt": "57dec87d8081f50162e29738a7052cd014404d23bf6cd2268c77b23bc0f011cb"
+            },
+            "train_count": 22469,
+            "val_count": 2497,
+            "source_validation": "gta5_holdout",
+            "target_data_accessed": false
+          },
+          "source_batch": 4,
+          "schedule_updates": 40000,
+          "aux": 0.1,
+          "precision": "bf16_backbone_fp32_head",
+          "source_selection": "highest GTA5 holdout mIoU, earliest step for ties"
+        },
+        "completed_updates": 40000,
+        "candidate_sha256": {
+          "source_candidate_10000.pt": "20e35ece476307d8f14f564018d47763b80651e748f11ac4b3cd571defe42e0a",
+          "source_candidate_20000.pt": "bcc557f02ab34b0931fbb41469d77274744144b8e4f5cd4a0691cc45fce24db8",
+          "source_candidate_30000.pt": "5dadf576268b434a8359c3b4a06d66c9af0c3463da4122c82eb1488046450df3",
+          "source_candidate_40000.pt": "494a6f44fbc99c8d511292685f8e59606b104b443cce9cfb706751115c0b52e7"
+        },
+        "decoder_initial_sha256": "2e9f6daf07b4051bb3e2ed9e6762ee9ac5c6793d18f88ec0c061688072d7689a",
+        "target_data_accessed": false
+      },
+      "workers": 10,
+      "median_source_images_per_s": 8.612116197121928,
+      "max_reserved_gib": 7.412109375
+    }
+  },
+  "gpu": {
+    "samples": 13374,
+    "median_gpu_percent": 78.0,
+    "peak_memory_mib": 8082
+  }
+}
