@@ -1,4 +1,4 @@
-"""Train a released SCS seed-0 source-only arm with resumable REIN updates."""
+"""Train a released SCS source-only arm with resumable REIN updates."""
 
 import argparse
 import json
@@ -82,6 +82,13 @@ def run(args):
     if args.arm not in config["released_arms"] or config["source_batch"] != 4 or config["total_updates"] != TOTAL_UPDATES:
         raise ValueError("Unreleased experiment arm or invalid formal budget")
     recipe = config["arms"][args.arm]
+    if args.seed != config["seed"]:
+        confirmation_path = PROJECT_ROOT / "configs/scs/confirmation.json"
+        confirmation = read_json(confirmation_path)
+        if (args.seed not in confirmation["seeds"] or args.arm not in confirmation["arms"]
+                or args.backbone not in confirmation["backbones"]
+                or file_sha(config_path) != confirmation["training_config_sha256"]):
+            raise ValueError("This seed, arm or backbone was not released for confirmation")
     record = next(row for row in p3["models"] if row["backbone"] == args.backbone)
     if not record["ok"]:
         raise RuntimeError("Backbone failed P3")
@@ -96,7 +103,7 @@ def run(args):
     first = Path(next(iter(weights)))
     weights_path = first if args.backbone.startswith("dinov2") else first.parent
     identity = dict(git_sha=args.expected_sha, rein_sha=REIN_SHA, arm=args.arm, backbone=args.backbone,
-                    weight_files=weights, runtime=runtime, seed=config["seed"], recipe=recipe,
+                    weight_files=weights, runtime=runtime, seed=args.seed, recipe=recipe,
                     config_sha256=file_sha(config_path), source=source_manifest_metadata(),
                     source_batch=4, schedule_updates=TOTAL_UPDATES, aux=recipe["aux_weight"],
                     precision="bf16_backbone_fp32_head", source_selection=config["source_selection"])
@@ -111,7 +118,7 @@ def run(args):
         print(f"Complete: {out}", flush=True)
         return
 
-    seed = config["seed"]
+    seed = args.seed
     torch.manual_seed(seed)
     native = build_backbone(args.backbone, weights=weights_path)
     scs = SCSConfig(selected_layers=tuple(recipe["layers"])) if recipe["layers"] else None
@@ -140,6 +147,9 @@ def run(args):
     steps_for_selection = config["source_selection_steps"]
     if step in steps_for_selection:
         publish_candidate(out, step, identity, model)
+    if step >= args.until and step < TOTAL_UPDATES:
+        print(f"Already reached segment end: {out} step={step}", flush=True)
+        return
 
     if step < TOTAL_UPDATES:
         pairs = build_source_datasets(args.gta_root, None, None)[0].pairs
@@ -149,8 +159,8 @@ def run(args):
             "RandomChoiceResize", "RandomCrop", "RandomFlip", "PhotoMetricDistortion",
         ]:
             raise ValueError("Unexpected pinned REIN transform sequence")
-        stream = ReinPairedSource(pairs, pipeline, seed=seed, start=4 * step, stop=4 * TOTAL_UPDATES)
-        workers = loader_workers(4)
+        stream = ReinPairedSource(pairs, pipeline, seed=seed, start=4 * step, stop=4 * args.until)
+        workers = min(loader_workers(4), args.max_workers)
         loader_options = dict(num_workers=workers, batch_size=4, pin_memory=True,
                               generator=torch.Generator().manual_seed(seed), drop_last=True)
         if workers:
@@ -194,7 +204,8 @@ def run(args):
                                       peak_reserved_bytes=torch.cuda.max_memory_reserved())), flush=True)
                 window_step, window_time = step, time.monotonic()
                 data_wait = 0.0
-            if step == start_step + 1 or step % config["resume_interval"] == 0 or step in steps_for_selection:
+            if (step == start_step + 1 or step % config["resume_interval"] == 0
+                    or step == args.until or step in steps_for_selection):
                 if any(p.grad is not None or p._version != version[key] for key, p in native.named_parameters()):
                     raise RuntimeError("Frozen DINO was modified")
                 save_state(latest, dict(step=step, identity=identity, model=scs_trainable_state(model),
@@ -203,8 +214,11 @@ def run(args):
                 if step in steps_for_selection:
                     publish_candidate(out, step, identity, model)
             available_at = time.monotonic()
-    if step != TOTAL_UPDATES:
-        raise RuntimeError("Training did not reach the locked horizon")
+    if step != args.until and step != TOTAL_UPDATES:
+        raise RuntimeError("Training did not reach the requested segment end")
+    if step < TOTAL_UPDATES:
+        print(f"Saved formal segment: {out} step={step}", flush=True)
+        return
     candidates = {candidate(out, step).name: file_sha(candidate(out, step)) for step in steps_for_selection}
     write_json(summary_path, dict(identity=identity, completed_updates=step, candidate_sha256=candidates,
                                   decoder_initial_sha256=decoder_digest, target_data_accessed=False))
@@ -219,7 +233,12 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--backbone", choices=("dinov2_vitl14_hpi_p16", "dinov3_vitl16"), required=True)
     parser.add_argument("--arm", choices=("A0", "A4"), required=True)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--until", type=int, default=TOTAL_UPDATES)
+    parser.add_argument("--max-workers", type=int, default=2**31 - 1)
     args = parser.parse_args()
+    if not 1 <= args.until <= TOTAL_UPDATES or args.seed < 0 or args.max_workers < 0:
+        parser.error("Invalid training segment, seed or worker limit")
     for root, expected in ((PROJECT_ROOT, args.expected_sha), (args.rein_root, REIN_SHA)):
         if git(root, "rev-parse", "HEAD") != expected or git(root, "status", "--porcelain", "--untracked-files=no"):
             raise RuntimeError(f"Git identity mismatch at {root}")
