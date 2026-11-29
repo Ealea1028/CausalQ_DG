@@ -1,0 +1,80 @@
+"""Paired memory, query and diagnostic Value-only measurements for SCS."""
+
+import torch
+from torch.nn import functional as F
+
+from causalq.models.scs_segmentor import rein_pyramid
+
+
+def moments(values, dims):
+    values = values.double()
+    variance = values.var(dim=0, correction=0).mean(dim=dims)
+    mean_square = values.square().mean(dim=0).mean(dim=dims)
+    return torch.stack((variance, mean_square.sqrt(), variance / (mean_square + 1e-12)))
+
+
+def memory_components(memory):
+    anchor = memory.mean(dim=-2, keepdim=True)
+    return anchor, memory - anchor
+
+
+def remove_value_component(memory, cls, component):
+    values = memory.unflatten(1, (19, 2)).clone()
+    anchor, residual = memory_components(values[:, cls])
+    values[:, cls] = residual if component == "anchor" else anchor
+    return values.flatten(1, 2)
+
+
+def layer_statistics(memory, mass, aux, label):
+    """GT weighting uses valid class area per 16px patch, after the forward."""
+    memory = memory.double().unflatten(1, (19, 2))
+    anchor, residual = memory_components(memory)
+    mass = mass.double().unflatten(-1, (19, 2))
+    membership = label.eq(torch.arange(19, device=label.device)[:, None, None])
+    area = F.avg_pool2d(membership.float(), 16, 16).flatten(1).T.double()
+    count = area.sum(dim=0)
+    divisor = count.masked_fill(count == 0, torch.nan)
+    slot_mass = mass.mean(dim=1)
+    responsibility = mass / mass.sum(dim=-1, keepdim=True).clamp_min(1e-12)
+    gt_mass = torch.einsum("tncr,nc->tcr", mass, area) / divisor[None, :, None]
+    gt_conditional = torch.einsum("tncr,nc->tcr", responsibility, area) / divisor[None, :, None]
+    gt_auxiliary = torch.einsum("tncr,nc->tcr", aux.double(), area) / divisor[None, :, None]
+    slots = mass.argmax(dim=-1)
+    switched = torch.einsum("tnc,nc->tc", (slots[1:] != slots[:1]).double(), area) / divisor
+    return dict(memory_anchor=moments(anchor, (1, 2)), memory_residual=moments(residual, (1, 2)),
+                slot_mass=slot_mass, class_mass=slot_mass.sum(dim=-1),
+                gt_class_mass=gt_mass.sum(dim=-1), gt_slot_mass=gt_mass,
+                gt_conditional=gt_conditional, gt_auxiliary=gt_auxiliary, gt_slot_switch=switched,
+                gt_patch_area=count)
+
+
+def semantic_scores(model, views, **intervention):
+    with torch.autocast(views.device.type, dtype=torch.bfloat16, enabled=views.is_cuda):
+        feature, _ = model.backbone(views, **intervention)
+    size = tuple(views.shape[-2:])
+    meta = [{"img_shape": size, "pad_shape": size} for _ in views]
+    return model.head.predict((rein_pyramid(feature), model.query_embed.weight), meta, {})
+
+
+def intervention_statistics(model, views, label, full, layers, classes):
+    batch_labels = label.expand(len(views), -1, -1)
+    full_loss = F.cross_entropy(full, batch_labels, ignore_index=255, reduction="mean")
+    removal = {}
+    for layer in layers:
+        dropped = semantic_scores(model, views, disabled_layers=(layer,))
+        loss = F.cross_entropy(dropped, batch_labels, ignore_index=255, reduction="mean")
+        removal[str(layer)] = float(loss - full_loss)
+    effects = {}
+    valid = label.ne(255)
+    for cls in classes:
+        effects[str(cls)] = {}
+        for kind in ("anchor", "residual"):
+            def remove(memory):
+                return remove_value_component(memory, cls, kind)
+
+            dropped = semantic_scores(model, views, value_transforms={layers[-1]: remove})
+            effect = (full[:, cls] - dropped[:, cls])[:, valid]
+            effects[str(cls)][kind] = dict(
+                zip(("variance", "rms", "normalized_variance"), moments(effect, 0).tolist(), strict=True)
+            )
+    return dict(layer_removal_utility=removal, last_layer_value_effect=effects)

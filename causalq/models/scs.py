@@ -65,7 +65,7 @@ class SCSInjector(nn.Module):
 
     def forward(
         self, layer: int, patches: Tensor, *, patch_valid: Tensor | None = None,
-        return_aux: bool = False,
+        return_aux: bool = False, observe=None, value_transform=None,
     ) -> tuple[Tensor, Tensor | None]:
         if patches.ndim != 3 or patches.shape[-1] != self.config.backbone_dim or not patches.shape[1]:
             raise ValueError("Expected a nonempty [B, N, D] spatial patch sequence")
@@ -82,7 +82,16 @@ class SCSInjector(nn.Module):
                             key_padding_mask=None if patch_valid is None else ~patch_valid,
                             need_weights=False)
         memory = self.memory_norm(query + read)
-        write, _ = self.write(latent, memory, memory, need_weights=False)
+        values = memory if value_transform is None else value_transform(memory)
+        write, _ = self.write(latent, memory, values, need_weights=False)
+        if observe is not None:
+            with torch.no_grad():
+                _, weights = self.write(latent, memory, memory, need_weights=True,
+                                        average_attn_weights=False)
+                scores = self._aux_affinities(latent, memory).softmax(dim=-1)
+                weights = weights.float().mean(dim=1)
+                weights = weights / weights.sum(dim=-1, keepdim=True)
+            observe(layer, memory, weights, scores, query)
         delta = bridge.up(write).to(patches.dtype)
         if patch_valid is not None:
             delta = delta.masked_fill(~patch_valid.unsqueeze(-1), 0)
@@ -90,13 +99,15 @@ class SCSInjector(nn.Module):
         return patches + delta, aux
 
     def _aux_scores(self, latent: Tensor, memory: Tensor) -> Tensor:
+        return self._aux_affinities(latent, memory).logsumexp(dim=-1) - math.log(self.config.queries_per_class)
+
+    def _aux_affinities(self, latent: Tensor, memory: Tensor) -> Tensor:
         config = self.config
         with torch.autocast(latent.device.type, enabled=False):
             scores = F.normalize(latent.float(), dim=-1) @ F.normalize(memory.float(), dim=-1).transpose(1, 2)
-            scores = (scores / config.aux_temperature).unflatten(
+            return (scores / config.aux_temperature).unflatten(
                 -1, (config.num_classes, config.queries_per_class)
             )
-            return scores.logsumexp(dim=-1) - math.log(config.queries_per_class)
 
 
 def scs_auxiliary_loss(logits: Tensor, labels: Tensor, ignore_index: int = 255) -> Tensor:

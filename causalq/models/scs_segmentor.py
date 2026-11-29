@@ -44,7 +44,7 @@ class SCSBackbone(nn.Module):
 
     def forward(
         self, images: Tensor, *, return_aux: bool = False, patch_valid: Tensor | None = None,
-        inject: bool = True,
+        inject: bool = True, disabled_layers=(), observe=None, value_transforms=None,
     ) -> tuple[DINOv3Features, Tensor | None]:
         if images.ndim != 4 or images.shape[1] != 3:
             raise ValueError("Expected [B, 3, H, W] RGB images")
@@ -75,9 +75,11 @@ class SCSBackbone(nn.Module):
         aux_map = None
         for layer, block in enumerate(layers, start=1):
             tokens = block(tokens, **layer_kwargs)
-            if layer in selected:
+            if layer in selected and layer not in disabled_layers:
                 patches, aux = injector(layer, tokens[:, prefix:], patch_valid=patch_valid,
-                                        return_aux=return_aux and layer == selected[-1])
+                                        return_aux=return_aux and layer == selected[-1],
+                                        observe=observe, value_transform=None if value_transforms is None
+                                        else value_transforms.get(layer))
                 tokens = torch.cat((tokens[:, :prefix], patches), dim=1)
                 if aux is not None:
                     aux_map = _patch_map(aux, grid)
