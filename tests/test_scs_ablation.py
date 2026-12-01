@@ -1,0 +1,92 @@
+from argparse import Namespace
+
+import pytest
+
+from causalq.models.scs import SCSConfig
+from causalq.runtime.identity import file_sha, write_json
+from tools import run_scs_ablation
+from tools.run_scs_confirmation import jobs_for
+from tools.train_scs_p4 import PROJECT_ROOT, read_json, released_recipe
+
+
+def test_ablation_releases_only_the_four_paired_seed_zero_jobs(tmp_path):
+    source = PROJECT_ROOT / "configs/scs"
+    for name in ("p4_seed0.json", "confirmation.json", "ablation_a2_a5.json"):
+        # Use the Git LF bytes pinned by the AutoDL release on every local OS.
+        (tmp_path / name).write_bytes((source / name).read_bytes().replace(b"\r\n", b"\n"))
+    base_path = tmp_path / "p4_seed0.json"
+    base = read_json(base_path)
+    release = read_json(tmp_path / "ablation_a2_a5.json")
+    assert len(release["backbones"]) == 2
+    assert [(seed, arm) for seed, arm, _ in jobs_for(release)] == [(0, "A2"), (0, "A5")]
+
+    a4 = base["arms"]["A4"]
+    for backbone in release["backbones"]:
+        a2 = released_recipe(base_path, base, "A2", backbone, 0)
+        a5 = released_recipe(base_path, base, "A5", backbone, 0)
+        assert a2 == dict(a4, layers=[a4["layers"][-1]])
+        assert a5 == dict(a4, aux_weight=0.0)
+        assert released_recipe(base_path, base, "A4", backbone, 0) == a4
+        assert released_recipe(base_path, base, "A4", backbone, 1) == a4
+        for arm, seed in (("A2", 1), ("A5", 2), ("A3", 0)):
+            with pytest.raises(ValueError, match="not released"):
+                released_recipe(base_path, base, arm, backbone, seed)
+
+    assert SCSConfig(selected_layers=(24,)).parameter_count == 400896
+    assert SCSConfig().parameter_count == 1194240
+    base_path.write_bytes(base_path.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="not released"):
+        released_recipe(base_path, base, "A5", release["backbones"][0], 0)
+
+
+@pytest.mark.parametrize("corrupt_checkpoint", [False, True])
+def test_ablation_opens_target_after_persisting_source_selection(tmp_path, monkeypatch, corrupt_checkpoint):
+    args = Namespace(expected_sha=run_scs_ablation.REIN_SHA, rein_root=tmp_path / "rein",
+                     gta_root=tmp_path / "gta", city_root=tmp_path / "city", output=tmp_path / "run")
+    ids = tmp_path / "source_ids.txt"
+    ids.write_bytes(run_scs_ablation.SOURCE_IDS.read_bytes().replace(b"\r\n", b"\n"))
+    monkeypatch.setattr(run_scs_ablation, "SOURCE_IDS", ids)
+    monkeypatch.setattr(run_scs_ablation, "git", lambda _, command, *_flags:
+                        args.expected_sha if command == "rev-parse" else "")
+    monkeypatch.setattr(run_scs_ablation.torch.cuda, "get_device_name", lambda: "test GPU")
+    job = "dinov2_vitl14_hpi_p16_A2_s0"
+    identity = dict(seed=0, arm="A2")
+    calls = []
+
+    def train(run_args, config, parallel, *, decoder_initial_sha256):
+        assert run_args is args and config["arms"] == ["A2", "A5"]
+        assert parallel and len(decoder_initial_sha256) == 64
+        calls.append("train")
+        return {job: {"identity": identity}}
+
+    selection_path = args.output / "source/selection.json"
+
+    def select(run_args, training):
+        assert run_args is args and training[job]["identity"] == identity
+        calls.append("select")
+        checkpoint = args.output / "source_candidate_40000.pt"
+        checkpoint.write_bytes(b"state")
+        selected = dict(checkpoint=str(checkpoint), sha256=file_sha(checkpoint), step=40000)
+        report = dict(jobs={job: {"selected": selected}},
+                      protocol=dict(git_sha=args.expected_sha, runtime={"torch": "test"}))
+        write_json(selection_path, report)
+        if corrupt_checkpoint:
+            checkpoint.write_bytes(b"changed")
+        return report
+
+    def evaluate(eval_args, pins, protocol):
+        assert eval_args.output == args.output / "eval" and eval_args.city_root == args.city_root
+        assert pins[job]["identity"] == identity
+        assert protocol["selection_sha256"] == file_sha(selection_path)
+        calls.append("target")
+
+    monkeypatch.setattr(run_scs_ablation, "run_training", train)
+    monkeypatch.setattr(run_scs_ablation, "select_on_gta5", select)
+    monkeypatch.setattr(run_scs_ablation, "evaluate_locked", evaluate)
+    if corrupt_checkpoint:
+        with pytest.raises(ValueError, match="Selected checkpoint SHA mismatch"):
+            run_scs_ablation.run(args)
+        assert calls == ["train", "select"]
+    else:
+        run_scs_ablation.run(args)
+        assert calls == ["train", "select", "target"]

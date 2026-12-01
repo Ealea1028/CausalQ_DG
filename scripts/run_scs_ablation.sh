@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+SHA=${1:?usage: run_scs_ablation.sh FULL_GIT_SHA}
+[[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
+test "$(git rev-parse HEAD)" = "$SHA"
+BASE=/root/autodl-tmp
+PY="$BASE/outputs/scs_p0_setup_2eb18c2_nP68O8/env/bin/python"
+OUT="$BASE/outputs/CausalQ_DG/scs_ablation_${SHA:0:7}"
+test -x "$PY"
+mkdir -p "$OUT"
+echo "OUT=$OUT"
+exec 9>>"$BASE/outputs/CausalQ_DG/lora_causalq_1114/gpu0.lock"
+flock -n 9 || { echo 'GPU is busy; retry when idle'; exit 1; }
+unset PYTHONPATH
+export CUDA_VISIBLE_DEVICES=0 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+stamp=$(date -u +%Y%m%dT%H%M%SZ)_$$
+nvidia-smi --query-gpu=timestamp,name,driver_version,memory.total,memory.used,utilization.gpu \
+  --format=csv --loop=5 > "$OUT/gpu_$stamp.csv" 9>&- &
+monitor=$!
+trap 'kill "$monitor" 2>/dev/null || true' EXIT
+"$PY" -u -m tools.run_scs_ablation --expected-sha "$SHA" \
+  --rein-root "$BASE/external/rein-phase16-dc063429" --gta-root "$BASE/datasets/gta5" \
+  --city-root "$BASE/datasets/cityscapes" --output "$OUT" 2>&1 | tee -a "$OUT/ablation.log"
+kill "$monitor" 2>/dev/null || true
+wait "$monitor" 2>/dev/null || true
+trap - EXIT
+(
+  cd "$OUT"
+  tar -czf "ablation_return_$stamp.tar.gz" -- training.json schedule.json source/selection.json \
+    eval/cityscapes.json eval/report.json ablation.log gpu_*.csv */train_*.log
+  sha256sum "ablation_return_$stamp.tar.gz" > "ablation_return_$stamp.tar.gz.sha256"
+)
+echo "Return $OUT/ablation_return_$stamp.tar.gz and its .sha256"

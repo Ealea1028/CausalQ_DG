@@ -66,6 +66,19 @@ def publish_candidate(out, step, identity, model):
         save_state(path, {"step": step, "identity": identity, "model": scs_trainable_state(model)})
 
 
+def released_recipe(config_path, config, arm, backbone, seed):
+    if config["source_batch"] != 4 or config["total_updates"] != TOTAL_UPDATES:
+        raise ValueError("Invalid formal training budget")
+    if seed == config["seed"] and arm in config["released_arms"]:
+        return config["arms"][arm]
+    release_name = "ablation_a2_a5" if arm in ("A2", "A5") else "confirmation"
+    release = read_json(config_path.with_name(f"{release_name}.json"))
+    if (seed not in release["seeds"] or arm not in release["arms"] or backbone not in release["backbones"]
+            or file_sha(config_path) != release["training_config_sha256"]):
+        raise ValueError(f"This seed, arm or backbone was not released for {release_name}")
+    return config["arms"][arm]
+
+
 def run(args):
     from mmengine.config import Config
     import mmcv
@@ -79,16 +92,7 @@ def run(args):
         raise RuntimeError("The P3 dual-backbone gate must pass before formal training")
     config_path = PROJECT_ROOT / "configs/scs/p4_seed0.json"
     config = read_json(config_path)
-    if args.arm not in config["released_arms"] or config["source_batch"] != 4 or config["total_updates"] != TOTAL_UPDATES:
-        raise ValueError("Unreleased experiment arm or invalid formal budget")
-    recipe = config["arms"][args.arm]
-    if args.seed != config["seed"]:
-        confirmation_path = PROJECT_ROOT / "configs/scs/confirmation.json"
-        confirmation = read_json(confirmation_path)
-        if (args.seed not in confirmation["seeds"] or args.arm not in confirmation["arms"]
-                or args.backbone not in confirmation["backbones"]
-                or file_sha(config_path) != confirmation["training_config_sha256"]):
-            raise ValueError("This seed, arm or backbone was not released for confirmation")
+    recipe = released_recipe(config_path, config, args.arm, args.backbone, args.seed)
     record = next(row for row in p3["models"] if row["backbone"] == args.backbone)
     if not record["ok"]:
         raise RuntimeError("Backbone failed P3")
@@ -232,7 +236,7 @@ def main():
     parser.add_argument("--gta-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--backbone", choices=("dinov2_vitl14_hpi_p16", "dinov3_vitl16"), required=True)
-    parser.add_argument("--arm", choices=("A0", "A4"), required=True)
+    parser.add_argument("--arm", choices=("A0", "A2", "A4", "A5"), required=True)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--until", type=int, default=TOTAL_UPDATES)
     parser.add_argument("--max-workers", type=int, default=2**31 - 1)

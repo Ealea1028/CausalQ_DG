@@ -141,7 +141,7 @@ def select_on_gta5(args, training):
     for name in ("transformers", "mmcv", "mmengine", "mmdet", "mmseg"):
         runtime[name] = importlib.import_module(name).__version__
     if any(row["identity"]["runtime"] != runtime for row in training.values()):
-        raise ValueError("Runtime differs from confirmation training")
+        raise ValueError("Runtime differs from formal training")
     holdout = build_source_datasets(args.gta_root, None, None)[1]
     if len(holdout) != 2497:
         raise RuntimeError("Expected complete GTA5 holdout")
@@ -162,20 +162,10 @@ def select_on_gta5(args, training):
     if not path.is_file():
         write_json(path, report)
     print(f"Source selection: {path}", flush=True)
+    return report
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--expected-sha", required=True)
-    for name in ("rein-root", "gta-root", "output"):
-        parser.add_argument("--" + name, required=True, type=Path)
-    args = parser.parse_args()
-    for root, sha in ((PROJECT_ROOT, args.expected_sha), (args.rein_root, REIN_SHA)):
-        if git(root, "rev-parse", "HEAD") != sha or git(root, "status", "--porcelain", "--untracked-files=no"):
-            raise ValueError(f"Git identity differs at {root}")
-    config = read_json(PROJECT_ROOT / "configs/scs/confirmation.json")
-    args.output.mkdir(parents=True, exist_ok=True)
-    parallel = tune(args, config)
+def run_training(args, config, parallel, *, decoder_initial_sha256=None):
     logs = []
     for seed, arm, backbones in jobs_for(config):
         if parallel:
@@ -193,9 +183,28 @@ def main():
             summaries[folder.name] = read_json(folder / "summary.json")
     validate_summaries(summaries, config, read_json(PROJECT_ROOT / "docs/causalq_scs/p3_acceptance.json"),
                        args.expected_sha)
+    if decoder_initial_sha256 is not None and any(
+        summary["decoder_initial_sha256"] != decoder_initial_sha256 for summary in summaries.values()
+    ):
+        raise ValueError("Decoder initialization differs from the seed 0 reference")
     write_json(args.output / "training.json", dict(
         git_sha=args.expected_sha, jobs=summaries, schedule=read_json(args.output / "schedule.json")
     ))
+    return summaries
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--expected-sha", required=True)
+    for name in ("rein-root", "gta-root", "output"):
+        parser.add_argument("--" + name, required=True, type=Path)
+    args = parser.parse_args()
+    for root, sha in ((PROJECT_ROOT, args.expected_sha), (args.rein_root, REIN_SHA)):
+        if git(root, "rev-parse", "HEAD") != sha or git(root, "status", "--porcelain", "--untracked-files=no"):
+            raise ValueError(f"Git identity differs at {root}")
+    config = read_json(PROJECT_ROOT / "configs/scs/confirmation.json")
+    args.output.mkdir(parents=True, exist_ok=True)
+    summaries = run_training(args, config, tune(args, config))
     select_on_gta5(args, summaries)
 
 

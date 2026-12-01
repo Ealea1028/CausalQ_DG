@@ -44,31 +44,16 @@ def validate_pins(acceptance, config, training_root):
     return acceptance["jobs"]
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--expected-sha", required=True)
-    for name in ("rein-root", "gta-root", "city-root", "training-root", "output"):
-        parser.add_argument("--" + name, type=Path, required=True)
-    args = parser.parse_args()
-    for root, sha in ((PROJECT_ROOT, args.expected_sha), (args.rein_root, REIN_SHA)):
-        if git(root, "rev-parse", "HEAD") != sha or git(root, "status", "--porcelain", "--untracked-files=no"):
-            raise ValueError(f"Git identity differs at {root}")
-    acceptance_path = PROJECT_ROOT / "docs/causalq_scs/confirmation_acceptance.json"
-    acceptance = read_json(acceptance_path)
-    config = read_json(PROJECT_ROOT / "configs/scs/confirmation.json")
-    pins = validate_pins(acceptance, config, args.training_root)
+def evaluation_runtime():
     runtime = dict(torch=str(torch.__version__), cuda=torch.version.cuda)
     for name in ("transformers", "mmcv", "mmengine", "mmdet", "mmseg"):
         runtime[name] = importlib.import_module(name).__version__
-    if runtime != acceptance["source_protocol"]["runtime"] or file_sha(CITY_IDS) != CITY_SHA:
+    return runtime
+
+
+def evaluate_locked(args, pins, protocol):
+    if evaluation_runtime() != protocol["runtime"] or file_sha(CITY_IDS) != CITY_SHA:
         raise ValueError("Runtime or Cityscapes membership differs from the frozen protocol")
-    protocol = dict(git_sha=args.expected_sha, rein_sha=REIN_SHA, seeds=config["seeds"],
-                    confirmation_acceptance_sha256=file_sha(acceptance_path),
-                    training_git_sha=acceptance["source_protocol"]["git_sha"],
-                    selection_sha256=acceptance["selection_sha256"], target="Cityscapes val500",
-                    city_manifest_sha256=CITY_SHA, city_input_sha256=acceptance["cityscapes_seed0_input_sha256"],
-                    runtime=runtime, python=sys.version, gpu=torch.cuda.get_device_name(),
-                    crop=CROP, stride=STRIDE, tile_batch=TILE_BATCH, formal_optimizer_updates=0)
     args.output.mkdir(parents=True, exist_ok=True)
     city = NativeTargetDataset(args.city_root, CITY_IDS.read_text(encoding="ascii").splitlines())
     jobs = {}
@@ -106,6 +91,30 @@ def main():
         del model
         torch.cuda.empty_cache()
     write_json(args.output / "report.json", dict(ok=True, protocol=diagnostic_protocol, jobs=jobs))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--expected-sha", required=True)
+    for name in ("rein-root", "gta-root", "city-root", "training-root", "output"):
+        parser.add_argument("--" + name, type=Path, required=True)
+    args = parser.parse_args()
+    for root, sha in ((PROJECT_ROOT, args.expected_sha), (args.rein_root, REIN_SHA)):
+        if git(root, "rev-parse", "HEAD") != sha or git(root, "status", "--porcelain", "--untracked-files=no"):
+            raise ValueError(f"Git identity differs at {root}")
+    acceptance_path = PROJECT_ROOT / "docs/causalq_scs/confirmation_acceptance.json"
+    acceptance = read_json(acceptance_path)
+    config = read_json(PROJECT_ROOT / "configs/scs/confirmation.json")
+    pins = validate_pins(acceptance, config, args.training_root)
+    protocol = dict(git_sha=args.expected_sha, rein_sha=REIN_SHA, seeds=config["seeds"],
+                    confirmation_acceptance_sha256=file_sha(acceptance_path),
+                    training_git_sha=acceptance["source_protocol"]["git_sha"],
+                    selection_sha256=acceptance["selection_sha256"], target="Cityscapes val500",
+                    city_manifest_sha256=CITY_SHA, city_input_sha256=acceptance["cityscapes_seed0_input_sha256"],
+                    runtime=acceptance["source_protocol"]["runtime"], python=sys.version,
+                    gpu=torch.cuda.get_device_name(), crop=CROP, stride=STRIDE,
+                    tile_batch=TILE_BATCH, formal_optimizer_updates=0)
+    evaluate_locked(args, pins, protocol)
 
 
 if __name__ == "__main__":
