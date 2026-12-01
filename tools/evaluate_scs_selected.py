@@ -121,7 +121,8 @@ def query_gradient_probe(model, image, label):
             "total_norm": float(total.norm()), "max_sum_difference": difference}
 
 
-def diagnostics(model, dataset, ids, out, identity):
+def diagnostics(model, dataset, ids, out, identity, *,
+                intervention_images=INTERVENTION_IMAGES, preview_images=3, gradient_probe=True):
     index = {sample.sample_id: i for i, sample in enumerate(dataset.pairs)}
     records = out / "paired_records"
     records.mkdir(exist_ok=True)
@@ -146,13 +147,13 @@ def diagnostics(model, dataset, ids, out, identity):
             row = dict(id=sample_id, identity=identity, views=trace)
             with torch.no_grad():
                 scores = semantic_scores(model, views, observe=observe)
-                if position < 3:
+                if position < preview_images:
                     save_preview(out / f"preview_{sample_id}.png", views, label, scores)
-                if position < INTERVENTION_IMAGES:
+                if position < intervention_images:
                     classes = torch.unique(label[label != 255]).tolist()
                     if classes:
                         row["interventions"] = intervention_statistics(model, views, label, scores, layers, classes)
-            if position == 0 and label.ne(255).any().item():
+            if gradient_probe and position == 0 and label.ne(255).any().item():
                 row["query_gradient"] = query_gradient_probe(model, views[:1], label)
             row["layers"] = metrics
             write_json(path, row)
