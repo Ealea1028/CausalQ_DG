@@ -71,12 +71,31 @@ def released_recipe(config_path, config, arm, backbone, seed):
         raise ValueError("Invalid formal training budget")
     if seed == config["seed"] and arm in config["released_arms"]:
         return config["arms"][arm]
-    release_name = "ablation_a2_a5" if arm in ("A2", "A5") else "confirmation"
+    release_name = {"A2": "ablation_a2_a5", "A3": "ablation_a3", "A5": "ablation_a2_a5"}.get(arm, "confirmation")
     release = read_json(config_path.with_name(f"{release_name}.json"))
     if (seed not in release["seeds"] or arm not in release["arms"] or backbone not in release["backbones"]
             or file_sha(config_path) != release["training_config_sha256"]):
         raise ValueError(f"This seed, arm or backbone was not released for {release_name}")
-    return config["arms"][arm]
+    return release.get("recipes", config["arms"])[arm]
+
+
+def static_write_gradients(injector, step):
+    # At the first update the zero Up gates the main loss. After that, verify
+    # that all Down paths and the shared Write receive a learning signal.
+    projection = "up" if step == 1 else "down"
+    expected = {f"{layer}.{projection}": getattr(bridge, projection).weight
+                for layer, bridge in injector.bridges.items()}
+    expected["query_bank"] = injector.query_bank
+    if step == 2:
+        expected["write"] = injector.write.in_proj_weight
+    norms = {}
+    for name, parameter in expected.items():
+        grad = parameter.grad
+        norm = 0.0 if grad is None else grad.float().norm().item()
+        if not math.isfinite(norm) or norm <= 0:
+            raise RuntimeError(f"A3 optimizer update {step} has absent or nonfinite gradient: {name}")
+        norms[name] = norm
+    return norms
 
 
 def run(args):
@@ -125,7 +144,7 @@ def run(args):
     seed = args.seed
     torch.manual_seed(seed)
     native = build_backbone(args.backbone, weights=weights_path)
-    scs = SCSConfig(selected_layers=tuple(recipe["layers"])) if recipe["layers"] else None
+    scs = SCSConfig.from_recipe(recipe)
     backbone = SCSBackbone(native, scs)
     # Same decoder initialization in all arms and both backbones.
     torch.manual_seed(seed)
@@ -195,6 +214,9 @@ def run(args):
                 finite = [p.grad.isfinite().all() for p in model.parameters() if p.grad is not None]
                 if not finite or not torch.stack(finite).all().item():
                     raise RuntimeError("First optimizer update has absent or nonfinite gradients")
+            if args.arm == "A3" and step <= 2:
+                gradients = static_write_gradients(model.backbone.injector, step)
+                print(json.dumps(dict(a3_update=step, gradient_norms=gradients)), flush=True)
             optimizer.step()
             scheduler.step()
             if step % 50 == 0 or step == start_step + 1:
@@ -236,7 +258,7 @@ def main():
     parser.add_argument("--gta-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--backbone", choices=("dinov2_vitl14_hpi_p16", "dinov3_vitl16"), required=True)
-    parser.add_argument("--arm", choices=("A0", "A2", "A4", "A5"), required=True)
+    parser.add_argument("--arm", choices=("A0", "A2", "A3", "A4", "A5"), required=True)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--until", type=int, default=TOTAL_UPDATES)
     parser.add_argument("--max-workers", type=int, default=2**31 - 1)

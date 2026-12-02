@@ -1,4 +1,4 @@
-"""Run the paired seed-0 A2 and A5 experiments on one AutoDL vGPU."""
+"""Run a released paired SCS ablation on one AutoDL vGPU."""
 
 import argparse
 from pathlib import Path
@@ -15,11 +15,12 @@ from tools.run_scs_confirmation import run_training, select_on_gta5
 from tools.train_scs_p4 import read_json
 
 
-def run(args):
+def run(args, *, release="ablation_a2_a5"):
     for root, sha in ((PROJECT_ROOT, args.expected_sha), (args.rein_root, REIN_SHA)):
         if git(root, "rev-parse", "HEAD") != sha or git(root, "status", "--porcelain", "--untracked-files=no"):
             raise ValueError(f"Git identity differs at {root}")
-    config = read_json(PROJECT_ROOT / "configs/scs/ablation_a2_a5.json")
+    config_path = PROJECT_ROOT / "configs/scs" / f"{release}.json"
+    config = read_json(config_path)
     references = PROJECT_ROOT / "docs/causalq_scs"
     training_reference = read_json(references / "p4_acceptance.json")
     schedule_reference = read_json(references / "confirmation_acceptance.json")["schedule"]
@@ -34,10 +35,10 @@ def run(args):
     args.output.mkdir(parents=True, exist_ok=True)
     path = args.output / "schedule.json"
     if not path.is_file():
-        write_json(path, dict(git_sha=args.expected_sha, parallel=schedule_reference["parallel"],
+        write_json(path, dict(git_sha=args.expected_sha, release=release, parallel=schedule_reference["parallel"],
                               confirmation_schedule=schedule_reference))
     schedule = read_json(path)
-    if schedule["git_sha"] != args.expected_sha:
+    if schedule["git_sha"] != args.expected_sha or schedule.get("release", "ablation_a2_a5") != release:
         raise ValueError("Existing schedule has a different release identity")
     training = run_training(args, config, schedule["parallel"], decoder_initial_sha256=decoder_initial_sha256)
     selection = select_on_gta5(args, training)
@@ -50,6 +51,7 @@ def run(args):
             raise ValueError(f"Selected checkpoint SHA mismatch: {job}")
         pins[job] = dict(identity=training[job]["identity"], selected=selected)
     protocol = dict(git_sha=args.expected_sha, rein_sha=REIN_SHA, seeds=config["seeds"], arms=config["arms"],
+                    ablation_config_sha256=file_sha(config_path),
                     confirmation_eval_acceptance_sha256=file_sha(target_reference_path),
                     training_git_sha=selection["protocol"]["git_sha"],
                     selection_sha256=file_sha(args.output / "source/selection.json"), target="Cityscapes val500",
@@ -64,9 +66,11 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-sha", required=True)
+    parser.add_argument("--release", choices=("ablation_a2_a5", "ablation_a3"), default="ablation_a2_a5")
     for name in ("rein-root", "gta-root", "city-root", "output"):
         parser.add_argument("--" + name, required=True, type=Path)
-    run(parser.parse_args())
+    args = parser.parse_args()
+    run(args, release=args.release)
 
 
 if __name__ == "__main__":

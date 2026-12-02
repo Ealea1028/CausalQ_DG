@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-SHA=${1:?usage: run_scs_ablation.sh FULL_GIT_SHA}
+SHA=${1:?usage: run_scs_ablation.sh FULL_GIT_SHA [ablation_a2_a5|ablation_a3]}
+RELEASE=${2:-ablation_a2_a5}
+case "$RELEASE" in
+  ablation_a2_a5) OUTPUT_NAME=scs_ablation ;;
+  ablation_a3) OUTPUT_NAME=scs_ablation_a3 ;;
+  *) echo "Unknown release: $RELEASE"; exit 2 ;;
+esac
 [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
 test "$(git rev-parse HEAD)" = "$SHA"
 BASE=/root/autodl-tmp
 PY="$BASE/outputs/scs_p0_setup_2eb18c2_nP68O8/env/bin/python"
-OUT="$BASE/outputs/CausalQ_DG/scs_ablation_${SHA:0:7}"
+OUT="$BASE/outputs/CausalQ_DG/${OUTPUT_NAME}_${SHA:0:7}"
 test -x "$PY"
 mkdir -p "$OUT"
 echo "OUT=$OUT"
@@ -19,7 +25,7 @@ nvidia-smi --query-gpu=timestamp,name,driver_version,memory.total,memory.used,ut
   --format=csv --loop=5 > "$OUT/gpu_$stamp.csv" 9>&- &
 monitor=$!
 trap 'kill "$monitor" 2>/dev/null || true' EXIT
-"$PY" -u -m tools.run_scs_ablation --expected-sha "$SHA" \
+"$PY" -u -m tools.run_scs_ablation --expected-sha "$SHA" --release "$RELEASE" \
   --rein-root "$BASE/external/rein-phase16-dc063429" --gta-root "$BASE/datasets/gta5" \
   --city-root "$BASE/datasets/cityscapes" --output "$OUT" 2>&1 | tee -a "$OUT/ablation.log"
 kill "$monitor" 2>/dev/null || true

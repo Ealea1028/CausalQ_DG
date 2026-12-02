@@ -17,6 +17,12 @@ class SCSConfig:
     num_heads: int = 4
     selected_layers: tuple[int, ...] = (12, 16, 20, 24)
     aux_temperature: float = 0.1
+    read_enabled: bool = True
+
+    @classmethod
+    def from_recipe(cls, recipe) -> "SCSConfig | None":
+        layers = tuple(recipe["layers"])
+        return cls(selected_layers=layers, read_enabled=recipe.get("read_enabled", True)) if layers else None
 
     def __post_init__(self) -> None:
         if min(self.backbone_dim, self.bottleneck_dim, self.num_classes,
@@ -29,12 +35,16 @@ class SCSConfig:
             raise ValueError("SCS layers must be distinct, sorted and one-based")
         if not math.isfinite(self.aux_temperature) or self.aux_temperature <= 0:
             raise ValueError("SCS auxiliary temperature must be finite and positive")
+        if not isinstance(self.read_enabled, bool):
+            raise ValueError("SCS read_enabled must be a boolean")
 
     @property
     def parameter_count(self) -> int:
         dim, width = self.backbone_dim, self.bottleneck_dim
         bridge = 2 * dim * width + 2 * dim + 2 * width
-        shared = 8 * width**2 + (self.num_classes * self.queries_per_class + 4) * width
+        shared = 4 * width**2 + (self.num_classes * self.queries_per_class + 2) * width
+        if self.read_enabled:
+            shared += 4 * width**2 + 2 * width
         return len(self.selected_layers) * bridge + shared
 
 
@@ -55,9 +65,11 @@ class SCSInjector(nn.Module):
         width = config.bottleneck_dim
         self.query_bank = nn.Parameter(torch.empty(config.num_classes, config.queries_per_class, width))
         nn.init.normal_(self.query_bank, std=0.02)
-        self.query_norm = nn.LayerNorm(width)
+        self.query_norm = nn.LayerNorm(width) if config.read_enabled else None
         self.memory_norm = nn.LayerNorm(width)
-        self.read = nn.MultiheadAttention(width, config.num_heads, bias=False, batch_first=True)
+        # Consume the same initialization draws so both arms start with identical Write and bridges.
+        read = nn.MultiheadAttention(width, config.num_heads, bias=False, batch_first=True)
+        self.read = read if config.read_enabled else None
         self.write = nn.MultiheadAttention(width, config.num_heads, bias=False, batch_first=True)
         self.bridges = nn.ModuleDict({
             str(layer): LayerBridge(config.backbone_dim, width) for layer in config.selected_layers
@@ -78,10 +90,13 @@ class SCSInjector(nn.Module):
         bridge = self.bridges[str(layer)]
         latent = bridge.latent_norm(bridge.down(bridge.input_norm(patches)))
         query = self.query_bank.flatten(0, 1).unsqueeze(0).expand(patches.shape[0], -1, -1)
-        read, _ = self.read(self.query_norm(query), latent, latent,
-                            key_padding_mask=None if patch_valid is None else ~patch_valid,
-                            need_weights=False)
-        memory = self.memory_norm(query + read)
+        memory_input = query
+        if self.read is not None:
+            read, _ = self.read(self.query_norm(query), latent, latent,
+                                key_padding_mask=None if patch_valid is None else ~patch_valid,
+                                need_weights=False)
+            memory_input = query + read
+        memory = self.memory_norm(memory_input)
         values = memory if value_transform is None else value_transform(memory)
         write, _ = self.write(latent, memory, values, need_weights=False)
         if observe is not None:

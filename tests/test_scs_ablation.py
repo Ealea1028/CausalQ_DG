@@ -11,7 +11,7 @@ from tools.train_scs_p4 import PROJECT_ROOT, read_json, released_recipe
 
 def test_ablation_releases_only_the_four_paired_seed_zero_jobs(tmp_path):
     source = PROJECT_ROOT / "configs/scs"
-    for name in ("p4_seed0.json", "confirmation.json", "ablation_a2_a5.json"):
+    for name in ("p4_seed0.json", "confirmation.json", "ablation_a2_a5.json", "ablation_a3.json"):
         # Use the Git LF bytes pinned by the AutoDL release on every local OS.
         (tmp_path / name).write_bytes((source / name).read_bytes().replace(b"\r\n", b"\n"))
     base_path = tmp_path / "p4_seed0.json"
@@ -28,7 +28,10 @@ def test_ablation_releases_only_the_four_paired_seed_zero_jobs(tmp_path):
         assert a5 == dict(a4, aux_weight=0.0)
         assert released_recipe(base_path, base, "A4", backbone, 0) == a4
         assert released_recipe(base_path, base, "A4", backbone, 1) == a4
-        for arm, seed in (("A2", 1), ("A5", 2), ("A3", 0)):
+        a3 = released_recipe(base_path, base, "A3", backbone, 0)
+        assert a3 == dict(a4, read_enabled=False)
+        assert SCSConfig.from_recipe(a3).parameter_count == 1_128_448
+        for arm, seed in (("A2", 1), ("A5", 2), ("A3", 1)):
             with pytest.raises(ValueError, match="not released"):
                 released_recipe(base_path, base, arm, backbone, seed)
 
@@ -40,7 +43,8 @@ def test_ablation_releases_only_the_four_paired_seed_zero_jobs(tmp_path):
 
 
 @pytest.mark.parametrize("corrupt_checkpoint", [False, True])
-def test_ablation_opens_target_after_persisting_source_selection(tmp_path, monkeypatch, corrupt_checkpoint):
+@pytest.mark.parametrize(("release", "arms"), [("ablation_a2_a5", ["A2", "A5"]), ("ablation_a3", ["A3"])])
+def test_ablation_opens_target_after_persisting_source_selection(tmp_path, monkeypatch, corrupt_checkpoint, release, arms):
     args = Namespace(expected_sha=run_scs_ablation.REIN_SHA, rein_root=tmp_path / "rein",
                      gta_root=tmp_path / "gta", city_root=tmp_path / "city", output=tmp_path / "run")
     ids = tmp_path / "source_ids.txt"
@@ -49,12 +53,12 @@ def test_ablation_opens_target_after_persisting_source_selection(tmp_path, monke
     monkeypatch.setattr(run_scs_ablation, "git", lambda _, command, *_flags:
                         args.expected_sha if command == "rev-parse" else "")
     monkeypatch.setattr(run_scs_ablation.torch.cuda, "get_device_name", lambda: "test GPU")
-    job = "dinov2_vitl14_hpi_p16_A2_s0"
-    identity = dict(seed=0, arm="A2")
+    job = f"dinov2_vitl14_hpi_p16_{arms[0]}_s0"
+    identity = dict(seed=0, arm=arms[0])
     calls = []
 
     def train(run_args, config, parallel, *, decoder_initial_sha256):
-        assert run_args is args and config["arms"] == ["A2", "A5"]
+        assert run_args is args and config["arms"] == arms
         assert parallel and len(decoder_initial_sha256) == 64
         calls.append("train")
         return {job: {"identity": identity}}
@@ -85,8 +89,8 @@ def test_ablation_opens_target_after_persisting_source_selection(tmp_path, monke
     monkeypatch.setattr(run_scs_ablation, "evaluate_locked", evaluate)
     if corrupt_checkpoint:
         with pytest.raises(ValueError, match="Selected checkpoint SHA mismatch"):
-            run_scs_ablation.run(args)
+            run_scs_ablation.run(args, release=release)
         assert calls == ["train", "select"]
     else:
-        run_scs_ablation.run(args)
+        run_scs_ablation.run(args, release=release)
         assert calls == ["train", "select", "target"]

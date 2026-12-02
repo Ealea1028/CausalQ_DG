@@ -11,11 +11,13 @@ from causalq.runtime.scs_training import (
 )
 
 
-def test_scs_dino2_preserves_native_features_and_keeps_frozen_suffix_differentiable():
+@pytest.mark.parametrize("read_enabled", [True, False])
+def test_scs_dino2_preserves_native_features_and_keeps_frozen_suffix_differentiable(read_enabled):
     torch.manual_seed(0)
     native = DINOv2Backbone(DinoVisionTransformer(dim=16, depth=4, heads=2, img_size=64),
                             intermediate_indices=(0, 1, 2, 3))
-    model = SCSBackbone(native, SCSConfig(16, 8, 3, 2, 2, (2, 4)), taps=(1, 2, 3, 4)).train()
+    config = SCSConfig(16, 8, 3, 2, 2, (2, 4), read_enabled=read_enabled)
+    model = SCSBackbone(native, config, taps=(1, 2, 3, 4)).train()
     images = torch.randn(1, 3, 64, 96)
     original = native(images)
     adapted, aux = model(images, return_aux=True)

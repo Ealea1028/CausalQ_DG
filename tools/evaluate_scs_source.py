@@ -30,14 +30,14 @@ def make_models(identity, checkpoints, rein_root):
     first = Path(next(iter(weight_paths)))
     name = identity["backbone"]
     native = build_backbone(name, weights=first if name.startswith("dinov2") else first.parent).cuda()
-    layers = tuple(identity["recipe"]["layers"])
-    shared = SCSBackbone(native, None) if not layers else None
+    config = SCSConfig.from_recipe(identity["recipe"])
+    shared = SCSBackbone(native, None) if config is None else None
     models = []
     for step, path in checkpoints:
         state = torch.load(path, weights_only=True, map_location="cpu")
         if state["step"] != step or state["identity"] != identity:
             raise ValueError(f"Checkpoint identity differs from P4: {path}")
-        backbone = shared if shared is not None else SCSBackbone(native, SCSConfig(selected_layers=layers))
+        backbone = shared if shared is not None else SCSBackbone(native, config)
         model = build_scs_segmentor(backbone, rein_root).cuda().eval()
         load_scs_trainable_state(model, state["model"])
         models.append(model)

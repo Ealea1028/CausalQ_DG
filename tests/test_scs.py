@@ -2,6 +2,7 @@ import pytest
 import torch
 
 from causalq.models.scs import SCSConfig, SCSInjector, scs_auxiliary_loss
+from tools.train_scs_p4 import static_write_gradients
 
 
 def test_scs_default_parameter_count_and_layer_validation():
@@ -47,3 +48,50 @@ def test_scs_auxiliary_ignore_and_resize():
         logits, (4, 6), mode="bilinear", align_corners=False
     ).log_softmax(dim=1)[0, 2, 0, 1]
     torch.testing.assert_close(scs_auxiliary_loss(logits, labels), expected)
+
+
+def test_a3_static_write_memories_and_effective_two_step_gradients():
+    torch.manual_seed(8)
+    dynamic = SCSInjector(SCSConfig(16, 8, 3, 2, 2, (2, 4)))
+    torch.manual_seed(8)
+    config = SCSConfig(16, 8, 3, 2, 2, (2, 4), read_enabled=False)
+    static = SCSInjector(config)
+    assert sum(p.numel() for p in static.parameters()) == config.parameter_count
+    assert set(dynamic.state_dict()) - set(static.state_dict()) == {
+        "query_norm.weight", "query_norm.bias", "read.in_proj_weight", "read.out_proj.weight",
+    }
+    for key, parameter in static.state_dict().items():
+        torch.testing.assert_close(parameter, dynamic.state_dict()[key], rtol=0, atol=0)
+
+    memories, responsibilities = [], []
+
+    def observe(layer, memory, mass, _aux, _query):
+        memories.append(memory)
+        responsibilities.append(mass)
+
+    patches = torch.randn(2, 6, 16)
+    label = torch.randint(3, (2, 2, 3))
+    first, _ = static(2, patches, observe=observe)
+    after, aux = static(4, first, return_aux=True, observe=observe)
+    torch.testing.assert_close(after, patches, atol=0, rtol=0)
+    expected = static.memory_norm(static.query_bank.flatten(0, 1))
+    for memory in memories:
+        torch.testing.assert_close(memory, expected.unsqueeze(0).expand_as(memory), atol=0, rtol=0)
+    assert not torch.equal(responsibilities[0][0], responsibilities[0][1])
+
+    optimizer = torch.optim.AdamW(static.parameters(), lr=1e-4)
+    (after.square().mean() + 0.1 * scs_auxiliary_loss(aux.transpose(1, 2).reshape(2, 3, 2, 3), label)).backward()
+    assert set(static_write_gradients(static, 1)) == {"2.up", "4.up", "query_bank"}
+    optimizer.step()
+    optimizer.zero_grad(set_to_none=True)
+    first, _ = static(2, patches)
+    after, _ = static(4, first)
+    assert not torch.equal(after, patches)
+    after.square().mean().backward()
+    assert set(static_write_gradients(static, 2)) == {"2.down", "4.down", "query_bank", "write"}
+
+    restored = SCSInjector(config)
+    restored.load_state_dict(static.state_dict(), strict=True)
+    restored_first, _ = restored(2, patches)
+    restored_after, _ = restored(4, restored_first)
+    torch.testing.assert_close(restored_after, after, atol=0, rtol=0)
