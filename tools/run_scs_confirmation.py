@@ -115,7 +115,7 @@ def tune(args, config):
     return result["parallel"]
 
 
-def validate_summaries(summaries, config, p3, sha):
+def validate_summaries(summaries, config, p3, sha, *, decoder_initial_by_seed=None):
     weights = {model["backbone"]: model["weight_files"] for model in p3["models"]}
     for seed, arm, backbones in jobs_for(config):
         for name in backbones:
@@ -131,6 +131,8 @@ def validate_summaries(summaries, config, p3, sha):
         initial = {row["decoder_initial_sha256"] for row in summaries.values() if row["identity"]["seed"] == seed}
         if len(initial) != 1:
             raise ValueError(f"Decoder initialization differs within seed {seed}")
+        if decoder_initial_by_seed is not None and initial != {decoder_initial_by_seed[seed]}:
+            raise ValueError(f"Decoder initialization differs from the paired A4 reference at seed {seed}")
 
 
 def select_on_gta5(args, training):
@@ -165,7 +167,7 @@ def select_on_gta5(args, training):
     return report
 
 
-def run_training(args, config, parallel, *, decoder_initial_sha256=None):
+def run_training(args, config, parallel, *, decoder_initial_by_seed=None):
     logs = []
     for seed, arm, backbones in jobs_for(config):
         if parallel:
@@ -182,11 +184,7 @@ def run_training(args, config, parallel, *, decoder_initial_sha256=None):
             folder = job_folder(args.output, name, arm, seed)
             summaries[folder.name] = read_json(folder / "summary.json")
     validate_summaries(summaries, config, read_json(PROJECT_ROOT / "docs/causalq_scs/p3_acceptance.json"),
-                       args.expected_sha)
-    if decoder_initial_sha256 is not None and any(
-        summary["decoder_initial_sha256"] != decoder_initial_sha256 for summary in summaries.values()
-    ):
-        raise ValueError("Decoder initialization differs from the seed 0 reference")
+                       args.expected_sha, decoder_initial_by_seed=decoder_initial_by_seed)
     write_json(args.output / "training.json", dict(
         git_sha=args.expected_sha, jobs=summaries, schedule=read_json(args.output / "schedule.json")
     ))

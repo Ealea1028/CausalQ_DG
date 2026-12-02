@@ -72,11 +72,18 @@ def released_recipe(config_path, config, arm, backbone, seed):
     if seed == config["seed"] and arm in config["released_arms"]:
         return config["arms"][arm]
     release_name = {"A2": "ablation_a2_a5", "A3": "ablation_a3", "A5": "ablation_a2_a5"}.get(arm, "confirmation")
-    release = read_json(config_path.with_name(f"{release_name}.json"))
+    recipe_path = config_path.with_name(f"{release_name}.json")
+    recipe_release = read_json(recipe_path)
+    release = recipe_release
+    if arm == "A3" and seed != config["seed"]:
+        release_name = "ablation_a3_confirmation"
+        release = read_json(config_path.with_name(f"{release_name}.json"))
+        if file_sha(recipe_path) != release["recipe_config_sha256"]:
+            raise ValueError("The original A3 recipe differs from the confirmation pin")
     if (seed not in release["seeds"] or arm not in release["arms"] or backbone not in release["backbones"]
             or file_sha(config_path) != release["training_config_sha256"]):
         raise ValueError(f"This seed, arm or backbone was not released for {release_name}")
-    return release.get("recipes", config["arms"])[arm]
+    return recipe_release.get("recipes", config["arms"])[arm]
 
 
 def static_write_gradients(injector, step):

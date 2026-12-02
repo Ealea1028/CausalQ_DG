@@ -32,6 +32,9 @@ def test_confirmation_summaries_keep_paired_initialization_and_provenance():
                 config_sha256="recipe",
             ), completed_updates=40000, target_data_accessed=False, decoder_initial_sha256=f"init_{seed}")
     validate_summaries(reports, config, p3, "release")
+    validate_summaries(reports, config, p3, "release", decoder_initial_by_seed={1: "init_1", 2: "init_2"})
+    with pytest.raises(ValueError, match="paired A4 reference at seed 2"):
+        validate_summaries(reports, config, p3, "release", decoder_initial_by_seed={1: "init_1", 2: "init_1"})
     reports["d3_A4_s1"]["decoder_initial_sha256"] = "wrong"
     with pytest.raises(ValueError, match="initialization"):
         validate_summaries(reports, config, p3, "release")

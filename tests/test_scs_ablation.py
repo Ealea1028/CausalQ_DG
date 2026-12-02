@@ -11,7 +11,8 @@ from tools.train_scs_p4 import PROJECT_ROOT, read_json, released_recipe
 
 def test_ablation_releases_only_the_four_paired_seed_zero_jobs(tmp_path):
     source = PROJECT_ROOT / "configs/scs"
-    for name in ("p4_seed0.json", "confirmation.json", "ablation_a2_a5.json", "ablation_a3.json"):
+    for name in ("p4_seed0.json", "confirmation.json", "ablation_a2_a5.json", "ablation_a3.json",
+                 "ablation_a3_confirmation.json"):
         # Use the Git LF bytes pinned by the AutoDL release on every local OS.
         (tmp_path / name).write_bytes((source / name).read_bytes().replace(b"\r\n", b"\n"))
     base_path = tmp_path / "p4_seed0.json"
@@ -19,6 +20,10 @@ def test_ablation_releases_only_the_four_paired_seed_zero_jobs(tmp_path):
     release = read_json(tmp_path / "ablation_a2_a5.json")
     assert len(release["backbones"]) == 2
     assert [(seed, arm) for seed, arm, _ in jobs_for(release)] == [(0, "A2"), (0, "A5")]
+    a3_confirmation = read_json(tmp_path / "ablation_a3_confirmation.json")
+    assert [(seed, arm, models) for seed, arm, models in jobs_for(a3_confirmation)] == [
+        (1, "A3", tuple(release["backbones"])), (2, "A3", tuple(release["backbones"])),
+    ]
 
     a4 = base["arms"]["A4"]
     for backbone in release["backbones"]:
@@ -31,7 +36,9 @@ def test_ablation_releases_only_the_four_paired_seed_zero_jobs(tmp_path):
         a3 = released_recipe(base_path, base, "A3", backbone, 0)
         assert a3 == dict(a4, read_enabled=False)
         assert SCSConfig.from_recipe(a3).parameter_count == 1_128_448
-        for arm, seed in (("A2", 1), ("A5", 2), ("A3", 1)):
+        for seed in (1, 2):
+            assert released_recipe(base_path, base, "A3", backbone, seed) == a3
+        for arm, seed in (("A2", 1), ("A5", 2), ("A3", 3)):
             with pytest.raises(ValueError, match="not released"):
                 released_recipe(base_path, base, arm, backbone, seed)
 
@@ -40,11 +47,20 @@ def test_ablation_releases_only_the_four_paired_seed_zero_jobs(tmp_path):
     base_path.write_bytes(base_path.read_bytes() + b"\n")
     with pytest.raises(ValueError, match="not released"):
         released_recipe(base_path, base, "A5", release["backbones"][0], 0)
+    recipe_path = tmp_path / "ablation_a3.json"
+    recipe_path.write_bytes(recipe_path.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="differs from the confirmation pin"):
+        released_recipe(base_path, base, "A3", release["backbones"][0], 1)
 
 
 @pytest.mark.parametrize("corrupt_checkpoint", [False, True])
-@pytest.mark.parametrize(("release", "arms"), [("ablation_a2_a5", ["A2", "A5"]), ("ablation_a3", ["A3"])])
-def test_ablation_opens_target_after_persisting_source_selection(tmp_path, monkeypatch, corrupt_checkpoint, release, arms):
+@pytest.mark.parametrize(("release", "arms", "seeds"), [
+    ("ablation_a2_a5", ["A2", "A5"], [0]), ("ablation_a3", ["A3"], [0]),
+    ("ablation_a3_confirmation", ["A3"], [1, 2]),
+])
+def test_ablation_opens_target_after_persisting_source_selection(
+    tmp_path, monkeypatch, corrupt_checkpoint, release, arms, seeds,
+):
     args = Namespace(expected_sha=run_scs_ablation.REIN_SHA, rein_root=tmp_path / "rein",
                      gta_root=tmp_path / "gta", city_root=tmp_path / "city", output=tmp_path / "run")
     ids = tmp_path / "source_ids.txt"
@@ -53,13 +69,15 @@ def test_ablation_opens_target_after_persisting_source_selection(tmp_path, monke
     monkeypatch.setattr(run_scs_ablation, "git", lambda _, command, *_flags:
                         args.expected_sha if command == "rev-parse" else "")
     monkeypatch.setattr(run_scs_ablation.torch.cuda, "get_device_name", lambda: "test GPU")
-    job = f"dinov2_vitl14_hpi_p16_{arms[0]}_s0"
-    identity = dict(seed=0, arm=arms[0])
+    job = f"dinov2_vitl14_hpi_p16_{arms[0]}_s{seeds[0]}"
+    identity = dict(seed=seeds[0], arm=arms[0])
     calls = []
 
-    def train(run_args, config, parallel, *, decoder_initial_sha256):
-        assert run_args is args and config["arms"] == arms
-        assert parallel and len(decoder_initial_sha256) == 64
+    def train(run_args, config, parallel, *, decoder_initial_by_seed):
+        assert run_args is args and config["arms"] == arms and config["seeds"] == seeds
+        assert parallel and set(decoder_initial_by_seed) == set(seeds)
+        assert len(set(decoder_initial_by_seed.values())) == len(seeds)
+        assert all(len(digest) == 64 for digest in decoder_initial_by_seed.values())
         calls.append("train")
         return {job: {"identity": identity}}
 
