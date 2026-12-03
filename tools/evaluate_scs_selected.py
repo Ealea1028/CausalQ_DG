@@ -108,15 +108,17 @@ def save_preview(path, views, label, scores):
 
 
 def query_gradient_probe(model, image, label):
-    query_bank = model.backbone.injector.query_bank
+    injector = model.backbone.injector
+    query_bank = injector.query_bank
     queries = {}
     scores = semantic_scores(model, image, observe=lambda layer, _memory, _mass, _aux, query:
                              queries.update({layer: query}))
     loss = F.cross_entropy(scores, label[None], ignore_index=255)
     *pieces, total = torch.autograd.grad(loss, (*queries.values(), query_bank))
-    terms = [piece.sum(dim=0).reshape_as(query_bank) for piece in pieces]
-    difference = (sum(terms) - total).abs().max().item()
-    torch.testing.assert_close(sum(terms), total, atol=1e-7, rtol=2e-4)
+    terms = [piece.sum(dim=0).reshape(query_bank.shape[-3:]) for piece in pieces]
+    reconstructed = sum(terms) if injector.config.query_sharing == "shared" else torch.stack(terms)
+    difference = (reconstructed - total).abs().max().item()
+    torch.testing.assert_close(reconstructed, total, atol=1e-7, rtol=2e-4)
     return {"per_layer_norm": {str(layer): float(term.norm()) for layer, term in zip(queries, terms)},
             "total_norm": float(total.norm()), "max_sum_difference": difference}
 

@@ -4,7 +4,7 @@ from torch import nn
 
 from causalq.models.dinov2_wrapper import DINOv2Backbone, DinoVisionTransformer
 from causalq.models.dinov3_wrapper import DINOv3Backbone
-from causalq.models.scs import SCSConfig
+from causalq.models.scs import SCSConfig, scs_auxiliary_loss
 from causalq.models.scs_segmentor import SCSBackbone, SCSMask2Former, rein_pyramid
 from causalq.runtime.scs_training import (
     build_scs_optimizer, load_scs_trainable_state, paired_scs_backward, scs_trainable_state,
@@ -81,3 +81,51 @@ def test_paired_backward_weights_the_two_views_equally():
     model = Objective()
     loss = paired_scs_backward(model, torch.tensor([2.0]), torch.tensor([4.0]), torch.tensor([]), scale=0.5)
     assert loss == model.weight.grad == 1.5
+
+
+def test_s0_and_s1_share_initialization_and_use_equal_per_layer_cross_entropy():
+    native = DINOv2Backbone(DinoVisionTransformer(dim=16, depth=4, heads=2), intermediate_indices=())
+    models = {}
+    for sharing in ("shared", "independent"):
+        torch.manual_seed(13)
+        config = SCSConfig(16, 8, 3, 2, 2, (2, 4), query_sharing=sharing, aux_mode="all_selected_mean")
+        models[sharing] = SCSBackbone(native, config, taps=(1, 2, 3, 4))
+    shared, independent = models.values()
+    shared_bank = shared.injector.query_bank
+    independent_banks = independent.injector.query_bank
+    torch.testing.assert_close(independent_banks, shared_bank.expand_as(independent_banks), atol=0, rtol=0)
+    for key, value in shared.injector.state_dict().items():
+        if key != "query_bank":
+            torch.testing.assert_close(value, independent.injector.state_dict()[key], atol=0, rtol=0)
+    assert sum(p.numel() for p in independent.injector.parameters()) == independent.injector.config.parameter_count
+
+    images = torch.randn(1, 3, 64, 96)
+    labels = torch.randint(3, (1, 8, 12))
+    labels[:, 0] = 255
+    shared_features, shared_aux = shared(images, return_aux=True)
+    independent_features, independent_aux = independent(images, return_aux=True)
+    assert len(shared_aux) == len(independent_aux) == 2
+    torch.testing.assert_close(shared_features.patch_tokens, independent_features.patch_tokens, atol=0, rtol=0)
+    torch.testing.assert_close(shared_features.cls_token, independent_features.cls_token, atol=0, rtol=0)
+    torch.testing.assert_close(shared_aux, independent_aux, atol=0, rtol=0)
+    assert independent(images)[1] is None
+
+    first = scs_auxiliary_loss(independent_aux[0], labels)
+    last = scs_auxiliary_loss(independent_aux[1], labels)
+    objective = scs_auxiliary_loss(independent_aux, labels)
+    torch.testing.assert_close(objective, (first + last) / 2)
+    only_first, = torch.autograd.grad(first, independent_banks, retain_graph=True)
+    assert only_first[0].norm() > 0 and only_first[1].count_nonzero() == 0
+    objective.backward()
+    scs_auxiliary_loss(shared_aux, labels).backward()
+    assert all(bank.grad is None for bank in native.parameters())
+    assert independent_banks.grad.flatten(1).norm(dim=1).gt(0).all()
+    torch.testing.assert_close(independent_banks.grad.sum(0), shared_bank.grad)
+
+    segmentor = SCSMask2Former(independent, nn.Linear(16, 16))
+    optimizer, _ = build_scs_optimizer(segmentor)
+    groups = [g["weight_decay"] for g in optimizer.param_groups
+              for p in g["params"] if p is independent_banks]
+    assert groups == [0.0]
+    optimizer.step()
+    assert not torch.equal(independent_banks[0], independent_banks[1])

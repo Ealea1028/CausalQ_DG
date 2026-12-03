@@ -1,9 +1,12 @@
 import math
+from types import SimpleNamespace
 
+import pytest
 import torch
 
 from causalq.models.scs import SCSConfig, SCSInjector
 from causalq.runtime.scs_diagnostics import layer_statistics, memory_components, remove_value_component
+from tools import evaluate_scs_selected
 from tools.evaluate_scs_selected import elementwise_mean
 
 
@@ -45,3 +48,25 @@ def test_observation_leaves_prediction_unchanged_and_mass_normalized():
     torch.testing.assert_close(expected, actual, rtol=0, atol=0)
     torch.testing.assert_close(captured["mass"].sum(dim=-1), torch.ones(2, 6))
     torch.testing.assert_close(captured["aux"].sum(dim=-1), torch.ones(2, 6, 19))
+
+
+@pytest.mark.parametrize("sharing", ["shared", "independent"])
+def test_query_gradient_probe_reconstructs_query_bank_gradient(monkeypatch, sharing):
+    torch.manual_seed(9)
+    injector = SCSInjector(SCSConfig(16, 8, 3, 2, 2, (2, 4), query_sharing=sharing))
+    with torch.no_grad():
+        for bridge in injector.bridges.values():
+            bridge.up.weight.normal_(std=0.1)
+
+    def toy_scores(model, patches, *, observe):
+        for layer in model.backbone.injector.config.selected_layers:
+            patches, _ = model.backbone.injector(layer, patches, observe=observe)
+        return patches[:, :, :3].transpose(1, 2).reshape(1, 3, 2, 3)
+
+    monkeypatch.setattr(evaluate_scs_selected, "semantic_scores", toy_scores)
+    model = SimpleNamespace(backbone=SimpleNamespace(injector=injector))
+    report = evaluate_scs_selected.query_gradient_probe(
+        model, torch.randn(1, 6, 16), torch.zeros(2, 3, dtype=torch.long),
+    )
+    assert report["per_layer_norm"].keys() == {"2", "4"}
+    assert all(norm > 0 for norm in report["per_layer_norm"].values())

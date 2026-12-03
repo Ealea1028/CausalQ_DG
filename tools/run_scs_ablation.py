@@ -74,13 +74,13 @@ def run(args, *, release="ablation_a2_a5"):
                     crop=CROP, stride=STRIDE, tile_batch=TILE_BATCH, formal_optimizer_updates=0)
     eval_args = argparse.Namespace(**vars(args))
     eval_args.output = args.output / "eval"
-    evaluate_locked(eval_args, pins, protocol)
+    evaluate_locked(eval_args, pins, protocol, gradient_probe=config.get("diagnostic_gradient_probe", False))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-sha", required=True)
-    parser.add_argument("--release", choices=("ablation_a2_a5", "ablation_a3", "ablation_a3_confirmation"),
+    parser.add_argument("--release", choices=("ablation_a2_a5", "ablation_a3", "ablation_a3_confirmation", "ablation_s0_s1"),
                         default="ablation_a2_a5")
     for name in ("rein-root", "gta-root", "city-root", "output"):
         parser.add_argument("--" + name, required=True, type=Path)

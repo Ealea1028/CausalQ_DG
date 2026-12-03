@@ -18,11 +18,17 @@ class SCSConfig:
     selected_layers: tuple[int, ...] = (12, 16, 20, 24)
     aux_temperature: float = 0.1
     read_enabled: bool = True
+    query_sharing: str = "shared"
+    aux_mode: str = "last_selected"
 
     @classmethod
     def from_recipe(cls, recipe) -> "SCSConfig | None":
         layers = tuple(recipe["layers"])
-        return cls(selected_layers=layers, read_enabled=recipe.get("read_enabled", True)) if layers else None
+        if not layers:
+            return None
+        return cls(selected_layers=layers, read_enabled=recipe.get("read_enabled", True),
+                   query_sharing=recipe.get("query_sharing", "shared"),
+                   aux_mode=recipe.get("aux_mode", "last_selected"))
 
     def __post_init__(self) -> None:
         if min(self.backbone_dim, self.bottleneck_dim, self.num_classes,
@@ -37,12 +43,17 @@ class SCSConfig:
             raise ValueError("SCS auxiliary temperature must be finite and positive")
         if not isinstance(self.read_enabled, bool):
             raise ValueError("SCS read_enabled must be a boolean")
+        if self.query_sharing not in ("shared", "independent"):
+            raise ValueError("SCS query_sharing must be shared or independent")
+        if self.aux_mode not in ("last_selected", "all_selected_mean"):
+            raise ValueError("SCS aux_mode must be last_selected or all_selected_mean")
 
     @property
     def parameter_count(self) -> int:
         dim, width = self.backbone_dim, self.bottleneck_dim
         bridge = 2 * dim * width + 2 * dim + 2 * width
-        shared = 4 * width**2 + (self.num_classes * self.queries_per_class + 2) * width
+        banks = 1 if self.query_sharing == "shared" else len(self.selected_layers)
+        shared = 4 * width**2 + (banks * self.num_classes * self.queries_per_class + 2) * width
         if self.read_enabled:
             shared += 4 * width**2 + 2 * width
         return len(self.selected_layers) * bridge + shared
@@ -63,8 +74,12 @@ class SCSInjector(nn.Module):
         super().__init__()
         self.config = config
         width = config.bottleneck_dim
-        self.query_bank = nn.Parameter(torch.empty(config.num_classes, config.queries_per_class, width))
-        nn.init.normal_(self.query_bank, std=0.02)
+        query_bank = torch.empty(config.num_classes, config.queries_per_class, width)
+        nn.init.normal_(query_bank, std=0.02)
+        if config.query_sharing == "independent":
+            # Start from the same values as the shared arm, then learn each layer's slots independently.
+            query_bank = query_bank.repeat(len(config.selected_layers), 1, 1, 1)
+        self.query_bank = nn.Parameter(query_bank)
         self.query_norm = nn.LayerNorm(width) if config.read_enabled else None
         self.memory_norm = nn.LayerNorm(width)
         # Consume the same initialization draws so both arms start with identical Write and bridges.
@@ -89,7 +104,10 @@ class SCSInjector(nn.Module):
 
         bridge = self.bridges[str(layer)]
         latent = bridge.latent_norm(bridge.down(bridge.input_norm(patches)))
-        query = self.query_bank.flatten(0, 1).unsqueeze(0).expand(patches.shape[0], -1, -1)
+        bank = self.query_bank
+        if self.config.query_sharing == "independent":
+            bank = bank[self.config.selected_layers.index(layer)]
+        query = bank.flatten(0, 1).unsqueeze(0).expand(patches.shape[0], -1, -1)
         memory_input = query
         if self.read is not None:
             read, _ = self.read(self.query_norm(query), latent, latent,
@@ -125,8 +143,10 @@ class SCSInjector(nn.Module):
             )
 
 
-def scs_auxiliary_loss(logits: Tensor, labels: Tensor, ignore_index: int = 255) -> Tensor:
-    """Resize scores to the label grid and average CE over labeled pixels."""
+def scs_auxiliary_loss(logits: Tensor | tuple[Tensor, ...], labels: Tensor, ignore_index: int = 255) -> Tensor:
+    """Average labeled-pixel CE, with equal weight per supervised layer."""
+    if isinstance(logits, tuple):
+        return torch.stack([scs_auxiliary_loss(layer, labels, ignore_index) for layer in logits]).mean()
     if logits.ndim != 4 or labels.ndim != 3 or logits.shape[0] != labels.shape[0]:
         raise ValueError("Expected auxiliary logits [B, C, h, w] and labels [B, H, W]")
     resized = F.interpolate(logits.float(), size=labels.shape[-2:], mode="bilinear", align_corners=False)

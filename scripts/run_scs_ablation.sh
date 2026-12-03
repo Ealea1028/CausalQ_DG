@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-SHA=${1:?usage: run_scs_ablation.sh FULL_GIT_SHA [ablation_a2_a5|ablation_a3|ablation_a3_confirmation]}
+SHA=${1:?usage: run_scs_ablation.sh FULL_GIT_SHA [ablation_a2_a5|ablation_a3|ablation_a3_confirmation|ablation_s0_s1]}
 RELEASE=${2:-ablation_a2_a5}
 case "$RELEASE" in
   ablation_a2_a5) OUTPUT_NAME=scs_ablation ;;
   ablation_a3) OUTPUT_NAME=scs_ablation_a3 ;;
   ablation_a3_confirmation) OUTPUT_NAME=scs_ablation_a3_confirmation ;;
+  ablation_s0_s1) OUTPUT_NAME=scs_ablation_s0_s1 ;;
   *) echo "Unknown release: $RELEASE"; exit 2 ;;
 esac
 [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]

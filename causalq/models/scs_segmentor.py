@@ -45,7 +45,7 @@ class SCSBackbone(nn.Module):
     def forward(
         self, images: Tensor, *, return_aux: bool = False, patch_valid: Tensor | None = None,
         inject: bool = True, disabled_layers=(), observe=None, value_transforms=None,
-    ) -> tuple[DINOv3Features, Tensor | None]:
+    ) -> tuple[DINOv3Features, Tensor | tuple[Tensor, ...] | None]:
         if images.ndim != 4 or images.shape[1] != 3:
             raise ValueError("Expected [B, 3, H, W] RGB images")
         ph, pw = self.backbone.patch_size
@@ -71,26 +71,30 @@ class SCSBackbone(nn.Module):
             raise RuntimeError("DINO tokens and spatial grid disagree")
         injector = self.injector if inject else None
         selected = injector.config.selected_layers if injector is not None else ()
+        all_aux = injector is not None and injector.config.aux_mode == "all_selected_mean"
         maps = []
-        aux_map = None
+        aux_maps = []
         for layer, block in enumerate(layers, start=1):
             tokens = block(tokens, **layer_kwargs)
             if layer in selected and layer not in disabled_layers:
                 patches, aux = injector(layer, tokens[:, prefix:], patch_valid=patch_valid,
-                                        return_aux=return_aux and layer == selected[-1],
+                                        return_aux=return_aux and (all_aux or layer == selected[-1]),
                                         observe=observe, value_transform=None if value_transforms is None
                                         else value_transforms.get(layer))
                 tokens = torch.cat((tokens[:, :prefix], patches), dim=1)
                 if aux is not None:
-                    aux_map = _patch_map(aux, grid)
+                    aux_maps.append(_patch_map(aux, grid))
             if layer in self.taps:
                 maps.append(_patch_map(tokens[:, prefix:], grid))
         final = model.norm(tokens)
         patches = final[:, prefix:]
+        aux = None
+        if aux_maps:
+            aux = tuple(aux_maps) if all_aux else aux_maps[-1]
         return DINOv3Features(
             patch_map=_patch_map(patches, grid), patch_tokens=patches,
             intermediate_maps=tuple(maps), cls_token=final[:, 0], register_tokens=final[:, 1:prefix],
-        ), aux_map
+        ), aux
 
 
 def rein_pyramid(features: DINOv3Features) -> list[Tensor]:
