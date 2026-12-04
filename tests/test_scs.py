@@ -95,3 +95,43 @@ def test_a3_static_write_memories_and_effective_two_step_gradients():
     restored_first, _ = restored(2, patches)
     restored_after, _ = restored(4, restored_first)
     torch.testing.assert_close(restored_after, after, atol=0, rtol=0)
+
+
+def test_s2_read_write_are_initialized_like_s1_and_route_to_the_selected_layer():
+    torch.manual_seed(19)
+    shared = SCSInjector(SCSConfig(16, 8, 3, 2, 2, (2, 4), aux_mode="all_selected_mean"))
+    torch.manual_seed(19)
+    config = SCSConfig(16, 8, 3, 2, 2, (2, 4), aux_mode="all_selected_mean",
+                       attention_sharing="independent")
+    independent = SCSInjector(config)
+    assert sum(p.numel() for p in independent.parameters()) == config.parameter_count
+    for name, param in shared.state_dict().items():
+        module, _, key = name.partition(".")
+        if module in ("read", "write"):
+            for layer in config.selected_layers:
+                torch.testing.assert_close(independent.state_dict()[f"{module}.{layer}.{key}"], param)
+        else:
+            torch.testing.assert_close(independent.state_dict()[name], param)
+
+    # Nonzero Up exposes the actual Read/Write path in the comparison.
+    with torch.no_grad():
+        for layer in map(str, config.selected_layers):
+            shared.bridges[layer].up.weight.normal_(std=0.1)
+            independent.bridges[layer].up.weight.copy_(shared.bridges[layer].up.weight)
+    patches = torch.randn(1, 6, 16)
+    expected, expected_aux = shared(2, patches, return_aux=True)
+    observed = {}
+    actual, aux = independent(2, patches, return_aux=True,
+                              observe=lambda layer, _m, mass, _a, _q: observed.update({layer: mass}))
+    torch.testing.assert_close(actual, expected)
+    torch.testing.assert_close(aux, expected_aux)
+    torch.testing.assert_close(observed[2].sum(dim=-1), torch.ones_like(observed[2][..., 0]))
+    actual.square().mean().backward()
+    for modules in (independent.read, independent.write):
+        assert modules["2"].in_proj_weight.grad.norm() > 0
+        assert all(p.grad is None for p in modules["4"].parameters())
+    assert independent.query_bank.grad.norm() > 0
+
+    restored = SCSInjector(config)
+    restored.load_state_dict(independent.state_dict(), strict=True)
+    torch.testing.assert_close(restored(2, patches)[0], actual)

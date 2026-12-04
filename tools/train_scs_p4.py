@@ -73,7 +73,7 @@ def released_recipe(config_path, config, arm, backbone, seed):
         return config["arms"][arm]
     release_name = {
         "A2": "ablation_a2_a5", "A3": "ablation_a3", "A5": "ablation_a2_a5",
-        "S0": "ablation_s0_s1", "S1": "ablation_s0_s1",
+        "S0": "ablation_s0_s1", "S1": "ablation_s0_s1", "S2": "ablation_s2",
     }.get(arm, "confirmation")
     recipe_path = config_path.with_name(f"{release_name}.json")
     recipe_release = read_json(recipe_path)
@@ -268,7 +268,7 @@ def main():
     parser.add_argument("--gta-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--backbone", choices=("dinov2_vitl14_hpi_p16", "dinov3_vitl16"), required=True)
-    parser.add_argument("--arm", choices=("A0", "A2", "A3", "A4", "A5", "S0", "S1"), required=True)
+    parser.add_argument("--arm", choices=("A0", "A2", "A3", "A4", "A5", "S0", "S1", "S2"), required=True)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--until", type=int, default=TOTAL_UPDATES)
     parser.add_argument("--max-workers", type=int, default=2**31 - 1)

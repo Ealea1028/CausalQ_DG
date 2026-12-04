@@ -1,5 +1,6 @@
-"""Shared class queries and selected-layer Read–Write injection."""
+"""Class queries and selected-layer Read–Write injection."""
 
+from copy import deepcopy
 from dataclasses import dataclass
 import math
 
@@ -20,6 +21,7 @@ class SCSConfig:
     read_enabled: bool = True
     query_sharing: str = "shared"
     aux_mode: str = "last_selected"
+    attention_sharing: str = "shared"
 
     @classmethod
     def from_recipe(cls, recipe) -> "SCSConfig | None":
@@ -28,7 +30,8 @@ class SCSConfig:
             return None
         return cls(selected_layers=layers, read_enabled=recipe.get("read_enabled", True),
                    query_sharing=recipe.get("query_sharing", "shared"),
-                   aux_mode=recipe.get("aux_mode", "last_selected"))
+                   aux_mode=recipe.get("aux_mode", "last_selected"),
+                   attention_sharing=recipe.get("attention_sharing", "shared"))
 
     def __post_init__(self) -> None:
         if min(self.backbone_dim, self.bottleneck_dim, self.num_classes,
@@ -47,16 +50,21 @@ class SCSConfig:
             raise ValueError("SCS query_sharing must be shared or independent")
         if self.aux_mode not in ("last_selected", "all_selected_mean"):
             raise ValueError("SCS aux_mode must be last_selected or all_selected_mean")
+        if self.attention_sharing not in ("shared", "independent"):
+            raise ValueError("SCS attention_sharing must be shared or independent")
 
     @property
     def parameter_count(self) -> int:
         dim, width = self.backbone_dim, self.bottleneck_dim
         bridge = 2 * dim * width + 2 * dim + 2 * width
         banks = 1 if self.query_sharing == "shared" else len(self.selected_layers)
-        shared = 4 * width**2 + (banks * self.num_classes * self.queries_per_class + 2) * width
+        attention_groups = 1 if self.attention_sharing == "shared" else len(self.selected_layers)
+        attention = 4 * width**2 * attention_groups
+        shared = (banks * self.num_classes * self.queries_per_class + 2) * width
         if self.read_enabled:
-            shared += 4 * width**2 + 2 * width
-        return len(self.selected_layers) * bridge + shared
+            shared += 2 * width
+            attention *= 2
+        return len(self.selected_layers) * bridge + shared + attention
 
 
 class LayerBridge(nn.Module):
@@ -86,6 +94,11 @@ class SCSInjector(nn.Module):
         read = nn.MultiheadAttention(width, config.num_heads, bias=False, batch_first=True)
         self.read = read if config.read_enabled else None
         self.write = nn.MultiheadAttention(width, config.num_heads, bias=False, batch_first=True)
+        if config.attention_sharing == "independent":
+            # Retain the shared arm's initialization and RNG sequence with independent weights.
+            if self.read is not None:
+                self.read = nn.ModuleDict({str(layer): deepcopy(self.read) for layer in config.selected_layers})
+            self.write = nn.ModuleDict({str(layer): deepcopy(self.write) for layer in config.selected_layers})
         self.bridges = nn.ModuleDict({
             str(layer): LayerBridge(config.backbone_dim, width) for layer in config.selected_layers
         })
@@ -108,24 +121,27 @@ class SCSInjector(nn.Module):
         if self.config.query_sharing == "independent":
             bank = bank[self.config.selected_layers.index(layer)]
         query = bank.flatten(0, 1).unsqueeze(0).expand(patches.shape[0], -1, -1)
+        read, write = self.read, self.write
+        if self.config.attention_sharing == "independent":
+            read = read[str(layer)] if read is not None else None
+            write = write[str(layer)]
         memory_input = query
-        if self.read is not None:
-            read, _ = self.read(self.query_norm(query), latent, latent,
+        if read is not None:
+            retrieved, _ = read(self.query_norm(query), latent, latent,
                                 key_padding_mask=None if patch_valid is None else ~patch_valid,
                                 need_weights=False)
-            memory_input = query + read
+            memory_input = query + retrieved
         memory = self.memory_norm(memory_input)
         values = memory if value_transform is None else value_transform(memory)
-        write, _ = self.write(latent, memory, values, need_weights=False)
+        write_output, _ = write(latent, memory, values, need_weights=False)
         if observe is not None:
             with torch.no_grad():
-                _, weights = self.write(latent, memory, memory, need_weights=True,
-                                        average_attn_weights=False)
+                _, weights = write(latent, memory, memory, need_weights=True, average_attn_weights=False)
                 scores = self._aux_affinities(latent, memory).softmax(dim=-1)
                 weights = weights.float().mean(dim=1)
                 weights = weights / weights.sum(dim=-1, keepdim=True)
             observe(layer, memory, weights, scores, query)
-        delta = bridge.up(write).to(patches.dtype)
+        delta = bridge.up(write_output).to(patches.dtype)
         if patch_valid is not None:
             delta = delta.masked_fill(~patch_valid.unsqueeze(-1), 0)
         aux = self._aux_scores(latent, memory) if return_aux else None

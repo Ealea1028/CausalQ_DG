@@ -80,8 +80,9 @@ def run(args, *, release="ablation_a2_a5"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-sha", required=True)
-    parser.add_argument("--release", choices=("ablation_a2_a5", "ablation_a3", "ablation_a3_confirmation", "ablation_s0_s1"),
-                        default="ablation_a2_a5")
+    parser.add_argument("--release", default="ablation_a2_a5",
+                        choices=("ablation_a2_a5", "ablation_a3", "ablation_a3_confirmation",
+                                 "ablation_s0_s1", "ablation_s2"))
     for name in ("rein-root", "gta-root", "city-root", "output"):
         parser.add_argument("--" + name, required=True, type=Path)
     args = parser.parse_args()
