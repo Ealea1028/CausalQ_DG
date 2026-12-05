@@ -52,6 +52,22 @@ def test_scs_dino3_agrees_with_native_forward():
     assert aux.shape == (1, 3, 4, 6)
 
 
+def test_shallow_positions_remain_differentiable_through_later_frozen_taps():
+    torch.manual_seed(5)
+    native = DINOv2Backbone(DinoVisionTransformer(dim=16, depth=8, heads=2), intermediate_indices=())
+    config = SCSConfig(16, 8, 3, 2, 2, (1, 2, 3, 4))
+    model = SCSBackbone(native, config, taps=(2, 4, 6, 8))
+    images = torch.randn(1, 3, 64, 96)
+    features, aux = model(images, return_aux=True)
+    assert features.cls_token.shape == (1, 16)
+    assert features.patch_tokens.shape == (1, 24, 16)
+    assert aux.shape == (1, 3, 4, 6)
+    assert model(images, return_aux=True, disabled_layers=(4,))[1] is None
+    features.intermediate_maps[-1].square().mean().backward()
+    assert all(bridge.up.weight.grad.norm() > 0 for bridge in model.injector.bridges.values())
+    assert all(p.grad is None for p in native.parameters())
+
+
 def test_optimizer_groups_and_compact_state():
     native = DINOv2Backbone(DinoVisionTransformer(dim=16, depth=4, heads=2), intermediate_indices=())
     backbone = SCSBackbone(native, SCSConfig(16, 8, 3, 2, 2, (2, 4)), taps=(1, 2, 3, 4))

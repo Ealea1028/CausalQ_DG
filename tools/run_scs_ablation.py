@@ -82,7 +82,7 @@ def main():
     parser.add_argument("--expected-sha", required=True)
     parser.add_argument("--release", default="ablation_a2_a5",
                         choices=("ablation_a2_a5", "ablation_a3", "ablation_a3_confirmation",
-                                 "ablation_s0_s1", "ablation_s2"))
+                                 "ablation_s0_s1", "ablation_s2", "ablation_positions"))
     for name in ("rein-root", "gta-root", "city-root", "output"):
         parser.add_argument("--" + name, required=True, type=Path)
     args = parser.parse_args()

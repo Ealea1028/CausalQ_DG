@@ -1,0 +1,12 @@
+{
+  "seeds": [0],
+  "arms": ["L_shallow", "L_uniform", "L_late"],
+  "backbones": ["dinov2_vitl14_hpi_p16", "dinov3_vitl16"],
+  "training_config_sha256": "486d5b9edf1c3b9f0a7764857280ea19ce990a9a333236182bf162c978cef21c",
+  "diagnostic_gradient_probe": true,
+  "recipes": {
+    "L_shallow": {"layers": [3, 6, 9, 12], "aux_weight": 0.1},
+    "L_uniform": {"layers": [6, 12, 18, 24], "aux_weight": 0.1},
+    "L_late": {"layers": [18, 20, 22, 24], "aux_weight": 0.1}
+  }
+}

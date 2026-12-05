@@ -62,11 +62,37 @@ def test_ablation_releases_only_the_four_paired_seed_zero_jobs(tmp_path):
         released_recipe(base_path, base, "A3", release["backbones"][0], 1)
 
 
+def test_position_release_changes_only_the_layers_and_reuses_a4(tmp_path):
+    source = PROJECT_ROOT / "configs/scs"
+    for name in ("p4_seed0.json", "ablation_positions.json"):
+        (tmp_path / name).write_bytes((source / name).read_bytes().replace(b"\r\n", b"\n"))
+    base_path = tmp_path / "p4_seed0.json"
+    base = read_json(base_path)
+    reference = base["arms"]["A4"]
+    reference_config = SCSConfig.from_recipe(reference)
+    release = read_json(tmp_path / "ablation_positions.json")
+    expected = {"L_shallow": [3, 6, 9, 12], "L_uniform": [6, 12, 18, 24], "L_late": [18, 20, 22, 24]}
+    assert release["arms"] == list(expected)
+    assert sum(len(backbones) for _, _, backbones in jobs_for(release)) == 6
+    assert reference_config.selected_layers == (12, 16, 20, 24)
+    for seed, arm, backbones in jobs_for(release):
+        assert seed == 0
+        for backbone in backbones:
+            recipe = released_recipe(base_path, base, arm, backbone, seed)
+            assert recipe == dict(reference, layers=expected[arm])
+            model = SCSConfig.from_recipe(recipe)
+            assert model.aux_mode == "last_selected"
+            assert model.parameter_count == reference_config.parameter_count == 1_194_240
+            with pytest.raises(ValueError, match="not released"):
+                released_recipe(base_path, base, arm, backbone, 1)
+
+
 @pytest.mark.parametrize("corrupt_checkpoint", [False, True])
 @pytest.mark.parametrize(("release", "arms", "seeds"), [
     ("ablation_a2_a5", ["A2", "A5"], [0]), ("ablation_a3", ["A3"], [0]),
     ("ablation_a3_confirmation", ["A3"], [1, 2]), ("ablation_s0_s1", ["S0", "S1"], [0]),
     ("ablation_s2", ["S2"], [0]),
+    ("ablation_positions", ["L_shallow", "L_uniform", "L_late"], [0]),
 ])
 def test_ablation_opens_target_after_persisting_source_selection(
     tmp_path, monkeypatch, corrupt_checkpoint, release, arms, seeds,
@@ -110,7 +136,7 @@ def test_ablation_opens_target_after_persisting_source_selection(
         assert eval_args.output == args.output / "eval" and eval_args.city_root == args.city_root
         assert pins[job]["identity"] == identity
         assert protocol["selection_sha256"] == file_sha(selection_path)
-        assert gradient_probe == (release in ("ablation_s0_s1", "ablation_s2"))
+        assert gradient_probe == (release in ("ablation_s0_s1", "ablation_s2", "ablation_positions"))
         calls.append("target")
 
     monkeypatch.setattr(run_scs_ablation, "run_training", train)
