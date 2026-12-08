@@ -13,6 +13,20 @@ def test_scs_default_parameter_count_and_layer_validation():
         SCSConfig(selected_layers=(0, 4))
 
 
+@pytest.mark.parametrize("width", [276, 204, 88])
+def test_matched_budget_widths_run_read_write_and_aux_backward(width):
+    config = SCSConfig.from_recipe({"layers": [24], "bottleneck_dim": width})
+    model = SCSInjector(config)
+    assert sum(p.numel() for p in model.parameters()) == config.parameter_count
+    patches = torch.randn(1, 4, config.backbone_dim)
+    updated, auxiliary = model(24, patches, return_aux=True)
+    torch.testing.assert_close(updated, patches, atol=0, rtol=0)
+    assert auxiliary.shape == (1, 4, config.num_classes)
+    (updated.square().mean() + auxiliary.square().mean()).backward()
+    assert model.read.in_proj_weight.grad.norm() > 0
+    assert model.bridges["24"].up.weight.grad.norm() > 0
+
+
 def test_scs_zero_output_then_task_gradient_and_padding():
     torch.manual_seed(12)
     model = SCSInjector(SCSConfig(16, 8, 3, 2, 2, (2, 4)))

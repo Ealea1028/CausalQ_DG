@@ -28,7 +28,8 @@ class SCSConfig:
         layers = tuple(recipe["layers"])
         if not layers:
             return None
-        return cls(selected_layers=layers, read_enabled=recipe.get("read_enabled", True),
+        return cls(selected_layers=layers, bottleneck_dim=recipe.get("bottleneck_dim", cls.bottleneck_dim),
+                   read_enabled=recipe.get("read_enabled", True),
                    query_sharing=recipe.get("query_sharing", "shared"),
                    aux_mode=recipe.get("aux_mode", "last_selected"),
                    attention_sharing=recipe.get("attention_sharing", "shared"))

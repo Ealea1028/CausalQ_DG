@@ -76,6 +76,7 @@ def released_recipe(config_path, config, arm, backbone, seed):
         "S0": "ablation_s0_s1", "S1": "ablation_s0_s1", "S2": "ablation_s2",
         "L_shallow": "ablation_positions", "L_uniform": "ablation_positions", "L_late": "ablation_positions",
         "L_j2": "ablation_layer_counts", "L_j6": "ablation_layer_counts", "L_j24": "ablation_layer_counts",
+        "L_b1": "ablation_matched_budget", "L_b2": "ablation_matched_budget", "L_b6": "ablation_matched_budget",
     }.get(arm, "confirmation")
     recipe_path = config_path.with_name(f"{release_name}.json")
     recipe_release = read_json(recipe_path)
@@ -272,7 +273,8 @@ def main():
     parser.add_argument("--backbone", choices=("dinov2_vitl14_hpi_p16", "dinov3_vitl16"), required=True)
     parser.add_argument("--arm", required=True,
                         choices=("A0", "A2", "A3", "A4", "A5", "S0", "S1", "S2",
-                                 "L_shallow", "L_uniform", "L_late", "L_j2", "L_j6", "L_j24"))
+                                 "L_shallow", "L_uniform", "L_late", "L_j2", "L_j6", "L_j24",
+                                 "L_b1", "L_b2", "L_b6"))
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--until", type=int, default=TOTAL_UPDATES)
     parser.add_argument("--max-workers", type=int, default=2**31 - 1)
