@@ -145,6 +145,33 @@ def test_matched_budget_release_keeps_fixed_width_layer_sets(tmp_path):
                 released_recipe(base_path, base, arm, backbone, 1)
 
 
+def test_capacity_release_changes_one_setting_at_a_time(tmp_path):
+    source = PROJECT_ROOT / "configs/scs"
+    for name in ("p4_seed0.json", "ablation_capacity.json"):
+        (tmp_path / name).write_bytes((source / name).read_bytes().replace(b"\r\n", b"\n"))
+    base_path = tmp_path / "p4_seed0.json"
+    base = read_json(base_path)
+    release = read_json(tmp_path / "ablation_capacity.json")
+    expected = {
+        "P_d64": ("bottleneck_dim", 64, 568_448),
+        "P_d96": ("bottleneck_dim", 96, 873_152),
+        "P_r1": ("queries_per_class", 1, 1_191_808),
+        "P_r4": ("queries_per_class", 4, 1_199_104),
+    }
+    assert release["arms"] == list(expected)
+    assert sum(len(backbones) for _, _, backbones in jobs_for(release)) == 8
+    for seed, arm, backbones in jobs_for(release):
+        assert seed == 0
+        key, value, parameters = expected[arm]
+        for backbone in backbones:
+            recipe = released_recipe(base_path, base, arm, backbone, seed)
+            assert recipe == dict(base["arms"]["A4"], **{key: value})
+            config = SCSConfig.from_recipe(recipe)
+            assert getattr(config, key) == value and config.parameter_count == parameters
+            with pytest.raises(ValueError, match="not released"):
+                released_recipe(base_path, base, arm, backbone, 1)
+
+
 @pytest.mark.parametrize("corrupt_checkpoint", [False, True])
 @pytest.mark.parametrize(("release", "arms", "seeds"), [
     ("ablation_a2_a5", ["A2", "A5"], [0]), ("ablation_a3", ["A3"], [0]),
@@ -153,6 +180,7 @@ def test_matched_budget_release_keeps_fixed_width_layer_sets(tmp_path):
     ("ablation_positions", ["L_shallow", "L_uniform", "L_late"], [0]),
     ("ablation_layer_counts", ["L_j2", "L_j6", "L_j24"], [0]),
     ("ablation_matched_budget", ["L_b1", "L_b2", "L_b6"], [0]),
+    ("ablation_capacity", ["P_d64", "P_d96", "P_r1", "P_r4"], [0]),
 ])
 def test_ablation_opens_target_after_persisting_source_selection(
     tmp_path, monkeypatch, corrupt_checkpoint, release, arms, seeds,
@@ -197,7 +225,7 @@ def test_ablation_opens_target_after_persisting_source_selection(
         assert pins[job]["identity"] == identity
         assert protocol["selection_sha256"] == file_sha(selection_path)
         assert gradient_probe == (release in ("ablation_s0_s1", "ablation_s2", "ablation_positions",
-                                              "ablation_layer_counts", "ablation_matched_budget"))
+                                              "ablation_layer_counts", "ablation_matched_budget", "ablation_capacity"))
         calls.append("target")
 
     monkeypatch.setattr(run_scs_ablation, "run_training", train)

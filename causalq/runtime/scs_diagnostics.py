@@ -18,8 +18,8 @@ def memory_components(memory):
     return anchor, memory - anchor
 
 
-def remove_value_component(memory, cls, component):
-    values = memory.unflatten(1, (19, 2)).clone()
+def remove_value_component(memory, cls, component, *, queries_per_class=2):
+    values = memory.unflatten(1, (-1, queries_per_class)).clone()
     anchor, residual = memory_components(values[:, cls])
     values[:, cls] = residual if component == "anchor" else anchor
     return values.flatten(1, 2)
@@ -27,10 +27,11 @@ def remove_value_component(memory, cls, component):
 
 def layer_statistics(memory, mass, aux, label):
     """GT weighting uses valid class area per 16px patch, after the forward."""
-    memory = memory.double().unflatten(1, (19, 2))
+    num_classes, queries_per_class = aux.shape[-2:]
+    memory = memory.double().unflatten(1, (num_classes, queries_per_class))
     anchor, residual = memory_components(memory)
-    mass = mass.double().unflatten(-1, (19, 2))
-    membership = label.eq(torch.arange(19, device=label.device)[:, None, None])
+    mass = mass.double().unflatten(-1, (num_classes, queries_per_class))
+    membership = label.eq(torch.arange(num_classes, device=label.device)[:, None, None])
     area = F.avg_pool2d(membership.float(), 16, 16).flatten(1).T.double()
     count = area.sum(dim=0)
     divisor = count.masked_fill(count == 0, torch.nan)
@@ -48,6 +49,16 @@ def layer_statistics(memory, mass, aux, label):
                 gt_patch_area=count)
 
 
+def query_slot_cosine(bank):
+    """Mean cosine similarity of distinct learned Query slots, per class."""
+    slots = bank.shape[-2]
+    if slots == 1:
+        return None
+    left, right = torch.triu_indices(slots, slots, offset=1, device=bank.device)
+    bank = bank.detach().float()
+    return F.cosine_similarity(bank[..., left, :], bank[..., right, :], dim=-1).mean(dim=-1)
+
+
 def semantic_scores(model, views, **intervention):
     with torch.autocast(views.device.type, dtype=torch.bfloat16, enabled=views.is_cuda):
         feature, _ = model.backbone(views, **intervention)
@@ -57,6 +68,7 @@ def semantic_scores(model, views, **intervention):
 
 
 def intervention_statistics(model, views, label, full, layers, classes):
+    queries_per_class = model.backbone.injector.config.queries_per_class
     batch_labels = label.expand(len(views), -1, -1)
     full_loss = F.cross_entropy(full, batch_labels, ignore_index=255, reduction="mean")
     removal = {}
@@ -70,7 +82,7 @@ def intervention_statistics(model, views, label, full, layers, classes):
         effects[str(cls)] = {}
         for kind in ("anchor", "residual"):
             def remove(memory):
-                return remove_value_component(memory, cls, kind)
+                return remove_value_component(memory, cls, kind, queries_per_class=queries_per_class)
 
             dropped = semantic_scores(model, views, value_transforms={layers[-1]: remove})
             effect = (full[:, cls] - dropped[:, cls])[:, valid]

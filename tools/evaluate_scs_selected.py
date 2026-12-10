@@ -19,7 +19,7 @@ from causalq.runtime.hpi_source_loader import diagnostic_seeds
 from causalq.runtime.hpi_target import NativeTargetDataset
 from causalq.runtime.identity import file_sha, write_json
 from causalq.runtime.input_stream import worker_init
-from causalq.runtime.scs_diagnostics import intervention_statistics, layer_statistics, semantic_scores
+from causalq.runtime.scs_diagnostics import intervention_statistics, layer_statistics, query_slot_cosine, semantic_scores
 from causalq.runtime.scs_evaluation import confusion_on_device, slide_predictions, source_metrics
 from tools.evaluate_scs_source import make_models
 from tools.probe_scs_rein_runtime import PROJECT_ROOT, REIN_SHA, git
@@ -178,12 +178,14 @@ def diagnostics(model, dataset, ids, out, identity, *,
                                   for r in intervened]))
             for name in ("variance", "rms", "normalized_variance")
         } if intervened else None
+    cosine = query_slot_cosine(model.backbone.injector.query_bank)
     return dict(images=len(rows), layer_means=means, intervention_images=len(intervened),
                 layer_removal={key: {"mean_ce_delta": float(np.mean(values)),
                                     "negative_fraction": float(np.mean(np.asarray(values) < 0))}
                                for key, values in utilities.items() if values},
                 effect_means=effects, source_views=[{"id": row["id"], **row["views"]} for row in rows],
-                query_gradient=rows[0].get("query_gradient"))
+                query_gradient=rows[0].get("query_gradient"),
+                within_class_query_cosine=None if cosine is None else cosine.cpu().tolist())
 
 
 def main():

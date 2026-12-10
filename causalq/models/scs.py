@@ -29,6 +29,7 @@ class SCSConfig:
         if not layers:
             return None
         return cls(selected_layers=layers, bottleneck_dim=recipe.get("bottleneck_dim", cls.bottleneck_dim),
+                   queries_per_class=recipe.get("queries_per_class", cls.queries_per_class),
                    read_enabled=recipe.get("read_enabled", True),
                    query_sharing=recipe.get("query_sharing", "shared"),
                    aux_mode=recipe.get("aux_mode", "last_selected"),

@@ -5,7 +5,7 @@ import pytest
 import torch
 
 from causalq.models.scs import SCSConfig, SCSInjector
-from causalq.runtime.scs_diagnostics import layer_statistics, memory_components, remove_value_component
+from causalq.runtime.scs_diagnostics import layer_statistics, memory_components, query_slot_cosine, remove_value_component
 from tools import evaluate_scs_selected
 from tools.evaluate_scs_selected import elementwise_mean
 
@@ -34,6 +34,32 @@ def test_components_only_change_the_selected_values():
     torch.testing.assert_close(cut[:, 4:6], residual[:, 2])
     torch.testing.assert_close(cut[:, :4], original[:, :4], rtol=0, atol=0)
     torch.testing.assert_close(cut[:, 6:], original[:, 6:], rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("slots", [1, 4])
+def test_capacity_slot_counts_preserve_mass_and_value_intervention(slots):
+    config = SCSConfig(16, 8, 19, slots, 2, (1,))
+    injector = SCSInjector(config)
+    patches = torch.randn(3, 1, 16)
+    observed = {}
+    updated, logits = injector(1, patches, return_aux=True,
+                               observe=lambda _, memory, mass, aux, _q: observed.update(memory=memory, mass=mass, aux=aux))
+    assert logits.shape == (3, 1, 19)
+    torch.testing.assert_close(updated, patches, atol=0, rtol=0)
+    metrics = layer_statistics(**observed, label=torch.zeros(16, 16, dtype=torch.long))
+    assert metrics["slot_mass"].shape == (3, 19, slots)
+    torch.testing.assert_close(metrics["class_mass"].sum(-1), torch.ones(3, dtype=torch.double))
+
+    values = observed["memory"]
+    cut = remove_value_component(values, 0, "anchor", queries_per_class=slots)
+    torch.testing.assert_close(cut[:, slots:], values[:, slots:])
+    if slots == 1:
+        assert metrics["memory_residual"].count_nonzero() == 0
+        assert cut[:, :slots].count_nonzero() == 0
+        assert query_slot_cosine(injector.query_bank) is None
+    else:
+        bank = torch.tensor([[[1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]]])
+        torch.testing.assert_close(query_slot_cosine(bank), torch.tensor([-1 / 6]))
 
 
 def test_observation_leaves_prediction_unchanged_and_mass_normalized():

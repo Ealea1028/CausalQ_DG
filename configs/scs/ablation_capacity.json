@@ -1,0 +1,13 @@
+{
+  "seeds": [0],
+  "arms": ["P_d64", "P_d96", "P_r1", "P_r4"],
+  "backbones": ["dinov2_vitl14_hpi_p16", "dinov3_vitl16"],
+  "training_config_sha256": "486d5b9edf1c3b9f0a7764857280ea19ce990a9a333236182bf162c978cef21c",
+  "diagnostic_gradient_probe": true,
+  "recipes": {
+    "P_d64": {"layers": [12, 16, 20, 24], "aux_weight": 0.1, "bottleneck_dim": 64},
+    "P_d96": {"layers": [12, 16, 20, 24], "aux_weight": 0.1, "bottleneck_dim": 96},
+    "P_r1": {"layers": [12, 16, 20, 24], "aux_weight": 0.1, "queries_per_class": 1},
+    "P_r4": {"layers": [12, 16, 20, 24], "aux_weight": 0.1, "queries_per_class": 4}
+  }
+}
