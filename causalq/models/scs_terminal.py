@@ -37,16 +37,23 @@ class TerminalCausalQ(nn.Module):
             raise ValueError("Expected a boolean patch mask with a valid token per image")
         latent = self.patch_projection(patches.float())
         bank = self.query_bank(patches.shape[0])
-        memory = self.read(
-            bank.flatten(1, 2), latent, key_padding_mask=None if patch_valid is None else ~patch_valid,
-        )
+        queries = bank.flatten(1, 2)
+        if patch_valid is None:
+            memory = self.read(queries, latent)
+        else:
+            # The historical reader's contract is a dense sequence. Read each
+            # padded sample separately using only its valid spatial tokens.
+            memory = torch.cat([
+                self.read(query.unsqueeze(0), tokens[valid].unsqueeze(0))
+                for query, tokens, valid in zip(queries, latent, patch_valid, strict=True)
+            ])
         scores = self.readout.query_scores(latent, memory.reshape_as(bank), grid_size=grid)
         if observe is not None:
             with torch.no_grad():
                 affinity = scores.flatten(3).permute(0, 3, 1, 2)
                 slot_mass = affinity.flatten(2).softmax(-1)
                 conditional = affinity.softmax(-1)
-            observe(self.last_layer, memory, slot_mass, conditional, bank.flatten(1, 2))
+            observe(self.last_layer, memory, slot_mass, conditional, queries)
         residual = scores.logsumexp(dim=2) - math.log(self.query_bank.queries_per_class)
         residual = residual * self.readout.alpha.tanh()
         if patch_valid is not None:

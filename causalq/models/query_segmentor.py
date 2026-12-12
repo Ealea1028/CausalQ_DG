@@ -99,14 +99,11 @@ class _QueryCrossAttentionLayer(nn.Module):
         )
         self.ffn_norm = nn.LayerNorm(hidden_size)
 
-    def forward(
-        self, queries: Tensor, image_tokens: Tensor, *, key_padding_mask: Tensor | None = None,
-    ) -> Tensor:
+    def forward(self, queries: Tensor, image_tokens: Tensor) -> Tensor:
         attended, _ = self.attention(
             queries,
             image_tokens,
             image_tokens,
-            key_padding_mask=key_padding_mask,
             need_weights=False,
         )
         queries = self.attention_norm(queries + attended)
@@ -133,15 +130,13 @@ class QueryCrossAttention(nn.Module):
             for _ in range(num_layers)
         )
 
-    def forward(
-        self, queries: Tensor, image_tokens: Tensor, *, key_padding_mask: Tensor | None = None,
-    ) -> Tensor:
+    def forward(self, queries: Tensor, image_tokens: Tensor) -> Tensor:
         if queries.ndim != 3 or image_tokens.ndim != 3:
             raise ValueError("queries and image_tokens must both be BND tensors")
         if queries.shape[0] != image_tokens.shape[0]:
             raise ValueError("queries and image_tokens must share a batch size")
         for layer in self.layers:
-            queries = layer(queries, image_tokens, key_padding_mask=key_padding_mask)
+            queries = layer(queries, image_tokens)
         return queries
 
 
