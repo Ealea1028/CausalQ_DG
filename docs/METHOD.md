@@ -1,5 +1,35 @@
 # Method contract
 
+## CausalQ-SCS terminal CausalQ
+
+The A1 controls reuse the historical grouped class bank, one-way query
+cross-attention and cosine readout. They project only the final normalized
+DINO Patch tokens and keep all four REIN feature taps, CLS and registers
+unchanged. The decoder class, inputs, 100 decoder queries, paired initialization
+and Hungarian mask losses match A0/A3/A4. Train from scratch with the released
+seed and source protocol.
+
+Both controls use 38 terminal slots (two per class), four attention heads,
+temperature 0.1 and log-mean-exp class aggregation. A1 uses width 128 with
+369,409 trainable adapter parameters. A1_budget uses width 256 with 1,197,569
+parameters, within 0.28% of A4's 1,194,240. A4/A3 retain their accepted scores.
+Report the width-matched comparison and parameter-matched comparison separately.
+
+The branch predicts an additive log-evidence residual using a zero-initialized
+tanh-bounded scalar. At inference it multiplies the REIN class scores by the
+exponentiated residual before tile accumulation. The dense auxiliary objective
+uses the same scores with detached REIN evidence and weight 0.1. REIN receives
+its original decoder objective. The trainer logs the multiplier gradient on
+step 1 and class-anchor gradient on step 2 when valid labels are present.
+Neither control adds tokens to the DINO backbone sequence.
+
+Run both backbones at seed 0 for 40,000 steps per arm with the pinned REIN
+AdamW and Poly schedule. Select among 10k/20k/30k/40k on the 2,497-image GTA5
+holdout, then evaluate Cityscapes val500 and 128 paired GTA5 diagnostic images.
+Terminal responsibility is the cosine-score softmax over terminal slots.
+Report this operator alongside SCS Write-attention responsibility and compare
+the task metrics. VPT prepend remains a separate release.
+
 ## Completed — Phase46 fixed-final Cityscapes evaluation
 
 Phase45 is accepted. The checksums of all 320 archive members agree with the

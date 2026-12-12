@@ -129,7 +129,8 @@ def diagnostics(model, dataset, ids, out, identity, *,
     records = out / "paired_records"
     records.mkdir(exist_ok=True)
     style = StyleInterventionBank()
-    layers = model.backbone.injector.config.selected_layers
+    terminal = model.terminal
+    layers = (terminal.last_layer,) if terminal is not None else model.backbone.injector.config.selected_layers
     rows = []
     for position, sample_id in enumerate(ids):
         path = records / f"{sample_id}.json"
@@ -178,14 +179,18 @@ def diagnostics(model, dataset, ids, out, identity, *,
                                   for r in intervened]))
             for name in ("variance", "rms", "normalized_variance")
         } if intervened else None
-    cosine = query_slot_cosine(model.backbone.injector.query_bank)
-    return dict(images=len(rows), layer_means=means, intervention_images=len(intervened),
+    bank = model.backbone.injector.query_bank if terminal is None else terminal.query_bank(1)[0]
+    cosine = query_slot_cosine(bank)
+    summary = dict(images=len(rows), layer_means=means, intervention_images=len(intervened),
                 layer_removal={key: {"mean_ce_delta": float(np.mean(values)),
                                     "negative_fraction": float(np.mean(np.asarray(values) < 0))}
                                for key, values in utilities.items() if values},
                 effect_means=effects, source_views=[{"id": row["id"], **row["views"]} for row in rows],
                 query_gradient=rows[0].get("query_gradient"),
                 within_class_query_cosine=None if cosine is None else cosine.cpu().tolist())
+    if terminal is not None:
+        summary["responsibility_basis"] = "terminal_cosine_softmax_over_slots"
+    return summary
 
 
 def main():

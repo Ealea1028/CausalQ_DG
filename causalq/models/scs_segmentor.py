@@ -10,6 +10,7 @@ from causalq.rein_head import load_rein_mask2former_head
 from .dinov2_wrapper import DINOv2Backbone
 from .dinov3_wrapper import DINOv3Backbone, DINOv3Features
 from .scs import SCSConfig, SCSInjector, scs_auxiliary_loss
+from .scs_terminal import TerminalCausalQ, mask2former_semantic_scores
 
 
 REIN_TAPS = (8, 12, 16, 24)
@@ -111,6 +112,7 @@ class SCSMask2Former(nn.Module):
         self.backbone = backbone
         self.head = head
         self.query_embed = nn.Embedding(num_queries, head_dim)
+        self.terminal: TerminalCausalQ | None = None
 
     def loss(
         self, images: Tensor, labels: Tensor, *, auxiliary_weight: float = 0.1,
@@ -129,13 +131,39 @@ class SCSMask2Former(nn.Module):
             samples.append(sample)
         # The MMCV deformable attention receives float32 input even with DINO autocast.
         with torch.autocast(images.device.type, enabled=False):
-            losses = self.head.loss((rein_pyramid(features), self.query_embed.weight), samples, {})
+            inputs = (rein_pyramid(features), self.query_embed.weight)
+            if self.terminal is not None:
+                return self._terminal_losses(inputs, samples, features, labels, auxiliary_weight, patch_valid)
+            losses = self.head.loss(inputs, samples, {})
             if aux is not None:
                 losses["loss_scs_aux"] = auxiliary_weight * scs_auxiliary_loss(aux, labels)
         return losses
 
+    def _terminal_losses(self, inputs, samples, features, labels, auxiliary_weight, patch_valid):
+        instances, metas = self.head._seg_data_to_instance_data(samples)
+        classes, masks = self.head(inputs, samples)
+        losses = self.head.loss_by_feat(classes, masks, instances, metas)
+        if auxiliary_weight:
+            size = labels.shape[-2:]
+            # The dense loss trains the terminal branch while the decoder
+            # continues to receive only its original Mask2Former objective.
+            with torch.no_grad():
+                base = mask2former_semantic_scores(classes[-1], masks[-1], size).clamp_min(1e-6).log()
+            delta = self.terminal.log_factor(features, size, patch_valid=patch_valid)
+            losses["loss_terminal"] = auxiliary_weight * scs_auxiliary_loss(base + delta, labels)
+        return losses
 
-def build_scs_segmentor(backbone: SCSBackbone, rein_root: Path) -> SCSMask2Former:
+
+def fuse_terminal_scores(model, scores, features, *, patch_valid=None, observe=None):
+    terminal = getattr(model, "terminal", None)
+    if terminal is None:
+        return scores
+    return scores * terminal.log_factor(
+        features, scores.shape[-2:], patch_valid=patch_valid, observe=observe,
+    ).exp()
+
+
+def build_scs_segmentor(backbone: SCSBackbone, rein_root: Path, *, recipe=None) -> SCSMask2Former:
     from mmengine.config import Config
     from mmengine.registry import init_default_scope
 
@@ -147,5 +175,12 @@ def build_scs_segmentor(backbone: SCSBackbone, rein_root: Path) -> SCSMask2Forme
         raise ValueError("Unexpected head type in the pinned REIN config")
     head = head_class(**head_config)
     head.init_weights()
-    return SCSMask2Former(backbone, head, num_queries=head_config.num_queries,
+    model = SCSMask2Former(backbone, head, num_queries=head_config.num_queries,
                           head_dim=head_config.feat_channels)
+    terminal_width = None if recipe is None else recipe.get("terminal_width")
+    if terminal_width is not None:
+        if backbone.injector is not None:
+            raise ValueError("Terminal CausalQ requires the unadapted DINO feature path")
+        model.terminal = TerminalCausalQ(backbone.backbone.hidden_size, terminal_width,
+                                        last_layer=backbone.taps[-1])
+    return model

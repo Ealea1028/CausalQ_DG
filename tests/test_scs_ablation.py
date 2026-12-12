@@ -181,6 +181,7 @@ def test_capacity_release_changes_one_setting_at_a_time(tmp_path):
     ("ablation_layer_counts", ["L_j2", "L_j6", "L_j24"], [0]),
     ("ablation_matched_budget", ["L_b1", "L_b2", "L_b6"], [0]),
     ("ablation_capacity", ["P_d64", "P_d96", "P_r1", "P_r4"], [0]),
+    ("ablation_terminal", ["A1", "A1_budget"], [0]),
 ])
 def test_ablation_opens_target_after_persisting_source_selection(
     tmp_path, monkeypatch, corrupt_checkpoint, release, arms, seeds,

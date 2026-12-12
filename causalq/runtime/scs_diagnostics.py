@@ -3,7 +3,7 @@
 import torch
 from torch.nn import functional as F
 
-from causalq.models.scs_segmentor import rein_pyramid
+from causalq.models.scs_segmentor import fuse_terminal_scores, rein_pyramid
 
 
 def moments(values, dims):
@@ -64,7 +64,8 @@ def semantic_scores(model, views, **intervention):
         feature, _ = model.backbone(views, **intervention)
     size = tuple(views.shape[-2:])
     meta = [{"img_shape": size, "pad_shape": size} for _ in views]
-    return model.head.predict((rein_pyramid(feature), model.query_embed.weight), meta, {})
+    scores = model.head.predict((rein_pyramid(feature), model.query_embed.weight), meta, {})
+    return fuse_terminal_scores(model, scores, feature, observe=observe)
 
 
 def intervention_statistics(model, views, label, full, layers, classes):

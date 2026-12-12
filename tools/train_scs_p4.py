@@ -72,6 +72,7 @@ def released_recipe(config_path, config, arm, backbone, seed):
     if seed == config["seed"] and arm in config["released_arms"]:
         return config["arms"][arm]
     release_name = {
+        "A1": "ablation_terminal", "A1_budget": "ablation_terminal",
         "A2": "ablation_a2_a5", "A3": "ablation_a3", "A5": "ablation_a2_a5",
         "S0": "ablation_s0_s1", "S1": "ablation_s0_s1", "S2": "ablation_s2",
         "L_shallow": "ablation_positions", "L_uniform": "ablation_positions", "L_late": "ablation_positions",
@@ -163,7 +164,7 @@ def run(args):
     backbone = SCSBackbone(native, scs)
     # Same decoder initialization in all arms and both backbones.
     torch.manual_seed(seed)
-    model = build_scs_segmentor(backbone, args.rein_root).cuda().train()
+    model = build_scs_segmentor(backbone, args.rein_root, recipe=recipe).cuda().train()
     optimizer, scheduler = build_scs_optimizer(model)
     torch.manual_seed(seed)
     decoder_digest = tree_digest({"head": model.head.state_dict(), "query": model.query_embed.state_dict()})
@@ -232,6 +233,14 @@ def run(args):
             if args.arm == "A3" and step <= 2:
                 gradients = static_write_gradients(model.backbone.injector, step)
                 print(json.dumps(dict(a3_update=step, gradient_norms=gradients)), flush=True)
+            if model.terminal is not None and step <= 2 and labels.ne(255).any().item():
+                terminal = model.terminal
+                parameter = terminal.readout.alpha if step == 1 else terminal.query_bank.class_anchors
+                gradient = parameter.grad
+                norm = 0.0 if gradient is None else gradient.float().norm().item()
+                if not math.isfinite(norm) or norm <= 0:
+                    raise RuntimeError(f"Terminal CausalQ optimizer update {step} lacks an expected gradient")
+                print(json.dumps(dict(terminal_update=step, gradient_norm=norm)), flush=True)
             optimizer.step()
             scheduler.step()
             if step % 50 == 0 or step == start_step + 1:
@@ -274,7 +283,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--backbone", choices=("dinov2_vitl14_hpi_p16", "dinov3_vitl16"), required=True)
     parser.add_argument("--arm", required=True,
-                        choices=("A0", "A2", "A3", "A4", "A5", "S0", "S1", "S2",
+                        choices=("A0", "A1", "A1_budget", "A2", "A3", "A4", "A5", "S0", "S1", "S2",
                                  "L_shallow", "L_uniform", "L_late", "L_j2", "L_j6", "L_j24",
                                  "L_b1", "L_b2", "L_b6", "P_d64", "P_d96", "P_r1", "P_r4"))
     parser.add_argument("--seed", type=int, default=0)

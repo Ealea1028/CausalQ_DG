@@ -38,7 +38,7 @@ def make_models(identity, checkpoints, rein_root):
         if state["step"] != step or state["identity"] != identity:
             raise ValueError(f"Checkpoint identity differs from P4: {path}")
         backbone = shared if shared is not None else SCSBackbone(native, config)
-        model = build_scs_segmentor(backbone, rein_root).cuda().eval()
+        model = build_scs_segmentor(backbone, rein_root, recipe=identity["recipe"]).cuda().eval()
         load_scs_trainable_state(model, state["model"])
         models.append(model)
     return models

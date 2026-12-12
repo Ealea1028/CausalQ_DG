@@ -6,7 +6,7 @@ import torch
 from torch.nn import functional as F
 
 from causalq.metrics.miou import MeanIoU
-from causalq.models.scs_segmentor import rein_pyramid
+from causalq.models.scs_segmentor import fuse_terminal_scores, rein_pyramid
 
 
 CROP = 512
@@ -56,6 +56,7 @@ def slide_predictions(models, image, *, tile_batch: int = TILE_BATCH, amp: bool 
             pyramid = rein_pyramid(features)
             for index, model in heads:
                 prediction = model.head.predict((pyramid, model.query_embed.weight), meta, {})
+                prediction = fuse_terminal_scores(model, prediction, features, patch_valid=batch_valid)
                 accumulate_tiles(scores[index], prediction[:, :, :tile_h, :tile_w], batch_offsets)
     # For argmax at original geometry, each class has the same positive overlap count.
     if not all(torch.stack(torch.aminmax(score)).isfinite().all().item() for score in scores):
