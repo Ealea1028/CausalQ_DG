@@ -10,7 +10,6 @@ from torch.utils.data import DataLoader, Subset
 
 from causalq.datasets.strict_source import build_source_datasets
 from causalq.models.backbone_factory import build_backbone
-from causalq.models.scs import SCSConfig
 from causalq.models.scs_segmentor import SCSBackbone, build_scs_segmentor
 from causalq.runtime.identity import file_sha, write_json
 from causalq.runtime.input_stream import worker_init
@@ -30,15 +29,15 @@ def make_models(identity, checkpoints, rein_root):
     first = Path(next(iter(weight_paths)))
     name = identity["backbone"]
     native = build_backbone(name, weights=first if name.startswith("dinov2") else first.parent).cuda()
-    config = SCSConfig.from_recipe(identity["recipe"])
-    shared = SCSBackbone(native, None) if config is None else None
+    recipe = identity["recipe"]
+    shared = SCSBackbone(native, None) if not recipe["layers"] else None
     models = []
     for step, path in checkpoints:
         state = torch.load(path, weights_only=True, map_location="cpu")
         if state["step"] != step or state["identity"] != identity:
             raise ValueError(f"Checkpoint identity differs from P4: {path}")
-        backbone = shared if shared is not None else SCSBackbone(native, config)
-        model = build_scs_segmentor(backbone, rein_root, recipe=identity["recipe"]).cuda().eval()
+        backbone = shared if shared is not None else SCSBackbone.from_recipe(native, recipe)
+        model = build_scs_segmentor(backbone, rein_root, recipe=recipe).cuda().eval()
         load_scs_trainable_state(model, state["model"])
         models.append(model)
     return models

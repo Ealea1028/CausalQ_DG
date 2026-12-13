@@ -130,7 +130,14 @@ def diagnostics(model, dataset, ids, out, identity, *,
     records.mkdir(exist_ok=True)
     style = StyleInterventionBank()
     terminal = model.terminal
-    layers = (terminal.last_layer,) if terminal is not None else model.backbone.injector.config.selected_layers
+    prompter = model.backbone.prompter
+    if terminal is not None:
+        layers, bank = (terminal.last_layer,), terminal.query_bank(1)[0]
+    elif prompter is not None:
+        layers, bank = prompter.layers, prompter.query_bank
+    else:
+        injector = model.backbone.injector
+        layers, bank = injector.config.selected_layers, injector.query_bank
     rows = []
     for position, sample_id in enumerate(ids):
         path = records / f"{sample_id}.json"
@@ -179,7 +186,6 @@ def diagnostics(model, dataset, ids, out, identity, *,
                                   for r in intervened]))
             for name in ("variance", "rms", "normalized_variance")
         } if intervened else None
-    bank = model.backbone.injector.query_bank if terminal is None else terminal.query_bank(1)[0]
     cosine = query_slot_cosine(bank)
     summary = dict(images=len(rows), layer_means=means, intervention_images=len(intervened),
                 layer_removal={key: {"mean_ce_delta": float(np.mean(values)),
@@ -190,6 +196,8 @@ def diagnostics(model, dataset, ids, out, identity, *,
                 within_class_query_cosine=None if cosine is None else cosine.cpu().tolist())
     if terminal is not None:
         summary["responsibility_basis"] = "terminal_cosine_softmax_over_slots"
+    elif prompter is not None:
+        summary["responsibility_basis"] = "patch_contextual_prompt_cosine_softmax_over_slots"
     return summary
 
 

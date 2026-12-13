@@ -1,6 +1,6 @@
 # CausalQ-DG
 
-## CausalQ-SCS — capacity accepted, terminal control released
+## CausalQ-SCS — terminal accepted, selected VPT released
 
 The eight seed-0 capacity jobs completed 320,000 updates and all selected the
 40k checkpoint on the GTA5 holdout. Cityscapes val500 peaks at 69.34% for
@@ -8,9 +8,12 @@ DINOv2-L (A4, width 128 and two slots per class) and 71.28% for DINOv3-L
 (width 96 and two slots per class) within the capacity matrix. See the
 [capacity results](docs/causalq_scs/ablation_capacity_acceptance.json).
 
-The next AutoDL release runs the matched terminal CausalQ comparison on both
-backbones. The [method contract](docs/METHOD.md#causalq-scs-terminal-causalq)
-defines the same-width and near-budget controls and the selection protocol.
+The four terminal CausalQ jobs selected 40k on GTA5. Cityscapes results in
+same-width and near-budget order are 64.86% / 65.22% on DINOv2-L and
+67.39% / 67.92% on DINOv3-L. The [terminal acceptance](docs/causalq_scs/ablation_terminal_acceptance.json)
+links the original target evaluation and the recovered source diagnostics.
+The next release runs [selected VPT](docs/METHOD.md#causalq-scs-selected-vpt)
+on both backbones.
 
 ## Completed — LoRA CausalQ study, Phase39–46
 

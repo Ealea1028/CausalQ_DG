@@ -19,6 +19,8 @@ def build_scs_optimizer(model: SCSMask2Former):
     }
     if model.backbone.injector is not None:
         no_decay.add(id(model.backbone.injector.query_bank))
+    if model.backbone.prompter is not None:
+        no_decay.add(id(model.backbone.prompter.query_bank))
     if model.terminal is not None:
         no_decay.update(id(parameter) for parameter in model.terminal.query_bank.parameters())
     decay, exempt = [], []
@@ -54,6 +56,8 @@ def scs_trainable_state(model: SCSMask2Former) -> dict:
     state = {"head": model.head.state_dict(), "query_embed": model.query_embed.state_dict()}
     if model.backbone.injector is not None:
         state["injector"] = model.backbone.injector.state_dict()
+    if model.backbone.prompter is not None:
+        state["prompter"] = model.backbone.prompter.state_dict()
     if model.terminal is not None:
         state["terminal"] = model.terminal.state_dict()
     return state
@@ -64,6 +68,8 @@ def load_scs_trainable_state(model: SCSMask2Former, state: dict) -> None:
         raise ValueError("Checkpoint does not match the SCS experiment arm")
     if model.backbone.injector is not None:
         model.backbone.injector.load_state_dict(state["injector"], strict=True)
+    if model.backbone.prompter is not None:
+        model.backbone.prompter.load_state_dict(state["prompter"], strict=True)
     if model.terminal is not None:
         model.terminal.load_state_dict(state["terminal"], strict=True)
     model.head.load_state_dict(state["head"], strict=True)

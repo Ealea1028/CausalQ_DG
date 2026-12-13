@@ -14,7 +14,6 @@ from torch.utils.data import DataLoader
 
 from causalq.datasets.strict_source import build_source_datasets, source_manifest_metadata
 from causalq.models.backbone_factory import build_backbone
-from causalq.models.scs import SCSConfig
 from causalq.models.scs_segmentor import SCSBackbone, build_scs_segmentor
 from causalq.runtime.identity import file_sha, tree_digest, write_json
 from causalq.runtime.input_stream import worker_init
@@ -72,6 +71,7 @@ def released_recipe(config_path, config, arm, backbone, seed):
     if seed == config["seed"] and arm in config["released_arms"]:
         return config["arms"][arm]
     release_name = {
+        "C_vpt": "ablation_vpt", "C_vpt_budget": "ablation_vpt",
         "A1": "ablation_terminal", "A1_budget": "ablation_terminal",
         "A2": "ablation_a2_a5", "A3": "ablation_a3", "A5": "ablation_a2_a5",
         "S0": "ablation_s0_s1", "S1": "ablation_s0_s1", "S2": "ablation_s2",
@@ -160,8 +160,7 @@ def run(args):
     seed = args.seed
     torch.manual_seed(seed)
     native = build_backbone(args.backbone, weights=weights_path)
-    scs = SCSConfig.from_recipe(recipe)
-    backbone = SCSBackbone(native, scs)
+    backbone = SCSBackbone.from_recipe(native, recipe)
     # Same decoder initialization in all arms and both backbones.
     torch.manual_seed(seed)
     model = build_scs_segmentor(backbone, args.rein_root, recipe=recipe).cuda().train()
@@ -230,6 +229,13 @@ def run(args):
                 finite = [p.grad.isfinite().all() for p in model.parameters() if p.grad is not None]
                 if not finite or not torch.stack(finite).all().item():
                     raise RuntimeError("First optimizer update has absent or nonfinite gradients")
+                if backbone.prompter is not None:
+                    prompts = backbone.prompter
+                    grad = prompts.query_bank.grad
+                    if grad is None or not grad.flatten(1).norm(dim=1).gt(0).all().item():
+                        raise RuntimeError("A selected VPT block has no prompt gradient")
+                    print(json.dumps(dict(vpt_layers=prompts.layers, vpt_tokens=prompts.num_prompts,
+                                          vpt_parameters=sum(p.numel() for p in prompts.parameters()))), flush=True)
             if args.arm == "A3" and step <= 2:
                 gradients = static_write_gradients(model.backbone.injector, step)
                 print(json.dumps(dict(a3_update=step, gradient_norms=gradients)), flush=True)
@@ -285,7 +291,8 @@ def main():
     parser.add_argument("--arm", required=True,
                         choices=("A0", "A1", "A1_budget", "A2", "A3", "A4", "A5", "S0", "S1", "S2",
                                  "L_shallow", "L_uniform", "L_late", "L_j2", "L_j6", "L_j24",
-                                 "L_b1", "L_b2", "L_b6", "P_d64", "P_d96", "P_r1", "P_r4"))
+                                 "L_b1", "L_b2", "L_b6", "P_d64", "P_d96", "P_r1", "P_r4",
+                                 "C_vpt", "C_vpt_budget"))
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--until", type=int, default=TOTAL_UPDATES)
     parser.add_argument("--max-workers", type=int, default=2**31 - 1)

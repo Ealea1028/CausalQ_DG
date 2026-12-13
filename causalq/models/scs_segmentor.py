@@ -11,6 +11,7 @@ from .dinov2_wrapper import DINOv2Backbone
 from .dinov3_wrapper import DINOv3Backbone, DINOv3Features
 from .scs import SCSConfig, SCSInjector, scs_auxiliary_loss
 from .scs_terminal import TerminalCausalQ, mask2former_semantic_scores
+from .scs_vpt import SelectedVPT
 
 
 REIN_TAPS = (8, 12, 16, 24)
@@ -23,7 +24,7 @@ def _patch_map(patches: Tensor, grid: tuple[int, int]) -> Tensor:
 class SCSBackbone(nn.Module):
     def __init__(
         self, backbone: DINOv2Backbone | DINOv3Backbone, config: SCSConfig | None,
-        *, taps: tuple[int, ...] = REIN_TAPS,
+        *, taps: tuple[int, ...] = REIN_TAPS, prompt_width: int | None = None, prompt_layers: tuple[int, ...] = (),
     ):
         super().__init__()
         self.backbone = backbone.requires_grad_(False).eval()
@@ -37,6 +38,18 @@ class SCSBackbone(nn.Module):
             raise ValueError("SCS injection must match backbone width and precede the last tap")
         self.taps = taps
         self.injector = SCSInjector(config) if config is not None else None
+        self.prompter = None
+        if prompt_width is not None:
+            if config is not None or not prompt_layers or prompt_layers[-1] > taps[-1]:
+                raise ValueError("VPT requires its own selected layers before or at the last tap")
+            self.prompter = SelectedVPT(backbone.hidden_size, prompt_width, prompt_layers)
+
+    @classmethod
+    def from_recipe(cls, backbone, recipe):
+        width = recipe.get("prompt_width")
+        if width is not None:
+            return cls(backbone, None, prompt_width=width, prompt_layers=tuple(recipe["layers"]))
+        return cls(backbone, SCSConfig.from_recipe(recipe))
 
     def train(self, mode: bool = True):
         super().train(mode)
@@ -71,12 +84,20 @@ class SCSBackbone(nn.Module):
         if tokens.shape[1] != prefix + grid[0] * grid[1]:
             raise RuntimeError("DINO tokens and spatial grid disagree")
         injector = self.injector if inject else None
+        prompter = self.prompter if inject else None
+        prompted = prompter.layers if prompter is not None else ()
         selected = injector.config.selected_layers if injector is not None else ()
         all_aux = injector is not None and injector.config.aux_mode == "all_selected_mean"
         maps = []
         aux_maps = []
         for layer, block in enumerate(layers, start=1):
-            tokens = block(tokens, **layer_kwargs)
+            if layer in prompted and layer not in disabled_layers:
+                tokens, aux = prompter.apply_block(layer, block, tokens, prefix, layer_kwargs,
+                                                   return_aux=return_aux and layer == prompted[-1], observe=observe)
+                if aux is not None:
+                    aux_maps.append(_patch_map(aux, grid))
+            else:
+                tokens = block(tokens, **layer_kwargs)
             if layer in selected and layer not in disabled_layers:
                 patches, aux = injector(layer, tokens[:, prefix:], patch_valid=patch_valid,
                                         return_aux=return_aux and (all_aux or layer == selected[-1]),
@@ -179,7 +200,7 @@ def build_scs_segmentor(backbone: SCSBackbone, rein_root: Path, *, recipe=None) 
                           head_dim=head_config.feat_channels)
     terminal_width = None if recipe is None else recipe.get("terminal_width")
     if terminal_width is not None:
-        if backbone.injector is not None:
+        if backbone.injector is not None or backbone.prompter is not None:
             raise ValueError("Terminal CausalQ requires the unadapted DINO feature path")
         model.terminal = TerminalCausalQ(backbone.backbone.hidden_size, terminal_width,
                                         last_layer=backbone.taps[-1])

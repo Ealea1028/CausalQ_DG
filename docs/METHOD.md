@@ -1,5 +1,28 @@
 # Method contract
 
+## CausalQ-SCS selected VPT
+
+The selected-layer VPT control feeds independent learnable prompts into
+frozen blocks 12, 16, 20 and 24. It inserts 38 prompts after CLS/registers
+and before the spatial suffix. DINOv3 keeps the native RoPE grid for those
+spatial patches. The block output's prompt positions are removed before
+the next block and before the four REIN taps. CLS/Patch output shapes and
+the decoder interface are preserved.
+
+C_vpt uses latent width 128 and 543,744 adapter parameters. C_vpt_budget
+uses width 280 and 1,189,440 parameters, within 0.41% of A4. Per-layer
+projections map prompts into DINO space. Their transposes also project
+post-block contextual prompts and patches for the final injected block's
+auxiliary CE at weight 0.1. Log-mean-exp combines the two slots per class.
+The paired GTA5 diagnostics use contextual prompt memory and patch-to-prompt
+cosine softmax for responsibility. Record this operator and compare VPT
+against the accepted A1/A1_budget, A3 and A4 results under the two controls.
+
+Both backbones run seed 0, 40,000 updates, with the shared decoder
+initialization, GTA5-only checkpoint selection and locked Cityscapes
+evaluation. Report the 38 extra tokens at each selected block, training
+throughput and peak memory from the existing training logs.
+
 ## CausalQ-SCS terminal CausalQ
 
 The A1 controls reuse the historical grouped class bank, one-way query
