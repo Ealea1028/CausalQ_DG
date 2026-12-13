@@ -71,7 +71,12 @@ def evaluate_locked(args, pins, protocol, *, gradient_probe=False):
         del model
         torch.cuda.empty_cache()
     write_json(args.output / "cityscapes.json", dict(ok=True, protocol=protocol, jobs=jobs))
+    evaluate_source_diagnostics(args, pins, protocol, jobs, gradient_probe=gradient_probe)
 
+
+def evaluate_source_diagnostics(args, pins, protocol, jobs, *, gradient_probe=False):
+    if evaluation_runtime() != protocol["runtime"]:
+        raise ValueError("Runtime differs from the locked evaluation")
     holdout = build_source_datasets(args.gta_root, None, None)[1]
     ids = SOURCE_IDS.read_text(encoding="ascii").splitlines()
     if len(ids) != 128 or len(set(ids)) != 128 or set(ids) - {p.sample_id for p in holdout.pairs}:

@@ -30,6 +30,11 @@ Terminal responsibility is the cosine-score softmax over terminal slots.
 Report this operator alongside SCS Write-attention responsibility and compare
 the task metrics. VPT prepend remains a separate release.
 
+The diagnostic-only recovery for terminal producer `dadcd6a` verifies the
+existing GTA5 selection, locked checkpoints and complete Cityscapes progress
+before running the paired GTA5 diagnostics. The recovered report records the
+diagnostic commit and the original Cityscapes commit and report digest.
+
 ## Completed — Phase46 fixed-final Cityscapes evaluation
 
 Phase45 is accepted. The checksums of all 320 archive members agree with the

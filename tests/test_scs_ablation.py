@@ -1,6 +1,7 @@
 from argparse import Namespace
 
 import pytest
+import torch
 
 from causalq.models.scs import SCSConfig
 from causalq.runtime.identity import file_sha, write_json
@@ -239,3 +240,116 @@ def test_ablation_opens_target_after_persisting_source_selection(
     else:
         run_scs_ablation.run(args, release=release)
         assert calls == ["train", "select", "target"]
+
+
+@pytest.mark.parametrize("corrupt_city", [False, True])
+def test_terminal_recovery_reuses_pinned_city_results_without_running_training(tmp_path, monkeypatch, corrupt_city):
+    runner = run_scs_ablation
+    original = runner.TERMINAL_PRODUCER
+    args = Namespace(expected_sha="e" * 40, rein_root=tmp_path / "rein",
+                     gta_root=tmp_path / "gta", city_root=tmp_path / "city", output=tmp_path / "run")
+    ref = tmp_path / "docs/causalq_scs"
+    config_dir = tmp_path / "configs/scs"
+    ref.mkdir(parents=True)
+    config_dir.mkdir(parents=True)
+    config_path = config_dir / "ablation_terminal.json"
+    config = read_json(PROJECT_ROOT / "configs/scs/ablation_terminal.json")
+    write_json(config_path, config)
+    source_ids = tmp_path / "source_ids.txt"
+    source_ids.write_text("source01\n", encoding="ascii")
+    city_ids = tmp_path / "city_ids.txt"
+    city_ids.write_text("city01\n", encoding="ascii")
+    files = [["city01", "image_sha", "label_sha"]]
+    city_inputs = runner.city_input_sha256(files)
+    target_ref = ref / "confirmation_eval_acceptance.json"
+    write_json(target_ref, dict(accepted=True, protocol=dict(
+        diagnostic_manifest_sha256=file_sha(source_ids), city_input_sha256=city_inputs,
+    )))
+    write_json(ref / "confirmation_acceptance.json", dict(accepted=True, jobs={}))
+    write_json(ref / "p4_acceptance.json", dict(jobs={
+        f"{b}_A4_s0": dict(summary=dict(decoder_initial_sha256="init")) for b in config["backbones"]
+    }))
+    write_json(ref / "p3_acceptance.json", dict(models=[
+        dict(backbone=b, weight_files={}) for b in config["backbones"]
+    ]))
+    monkeypatch.setattr(runner, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(runner, "SOURCE_IDS", source_ids)
+    monkeypatch.setattr(runner, "CITY_IDS", city_ids)
+    monkeypatch.setattr(runner, "CITY_SHA", file_sha(city_ids))
+    monkeypatch.setattr(runner, "git", lambda path, command, *_flags:
+                        (runner.REIN_SHA if path == args.rein_root else args.expected_sha)
+                        if command == "rev-parse" else "")
+    monkeypatch.setattr(runner.torch.cuda, "get_device_name", lambda: "test GPU")
+    def forbidden(*args, **kwargs):
+        pytest.fail("Recovery must not start training, source selection or Cityscapes inference")
+
+    for name in ("run_training", "select_on_gta5", "evaluate_locked"):
+        monkeypatch.setattr(runner, name, forbidden)
+
+    runtime = {"torch": "test"}
+    schedule = dict(git_sha=original, release="ablation_terminal")
+    training_jobs, selections, city_jobs = {}, {}, {}
+    matrix = torch.eye(19, dtype=torch.int64)
+    for _, arm, backbones in jobs_for(config):
+        for backbone in backbones:
+            name = f"{backbone}_{arm}_s0"
+            root = args.output / name
+            root.mkdir(parents=True)
+            checkpoint = root / "source_candidate_40000.pt"
+            checkpoint.write_bytes(b"trained")
+            rows = [dict(step=step, sha256=file_sha(checkpoint), miou=step / 100000,
+                         checkpoint=str(root / f"source_candidate_{step:05d}.pt"))
+                    for step in (10000, 20000, 30000, 40000)]
+            identity = dict(git_sha=original, arm=arm, backbone=backbone, seed=0, weight_files={},
+                            config_sha256=config["training_config_sha256"], runtime=runtime,
+                            rein_sha=runner.REIN_SHA, recipe=config["recipes"][arm])
+            training_jobs[name] = dict(identity=identity, completed_updates=40000, target_data_accessed=False,
+                                       decoder_initial_sha256="init",
+                                       candidate_sha256={
+                                           f"source_candidate_{row['step']:05d}.pt": row["sha256"] for row in rows
+                                       })
+            selections[name] = dict(images=2497, candidates=rows, selected=rows[-1])
+            city_jobs[name] = dict(seed=0, checkpoint_sha256=rows[-1]["sha256"], step=40000,
+                                   source_miou=rows[-1]["miou"], cityscapes=dict(images=1, **runner.source_metrics(matrix)))
+    training_path = args.output / "training.json"
+    write_json(args.output / "schedule.json", schedule)
+    write_json(training_path, dict(git_sha=original, jobs=training_jobs, schedule=schedule))
+    selection_path = args.output / "source/selection.json"
+    write_json(selection_path, dict(ok=True, formal_optimizer_updates=0, jobs=selections,
+                                    protocol=dict(git_sha=original, runtime=runtime, rein_sha=runner.REIN_SHA,
+                                                  target_data_accessed=False, training_sha256=file_sha(training_path))))
+    protocol = dict(git_sha=original, training_git_sha=original, rein_sha=runner.REIN_SHA, seeds=config["seeds"],
+                    arms=config["arms"], ablation_config_sha256=file_sha(config_path),
+                    confirmation_eval_acceptance_sha256=file_sha(target_ref),
+                    selection_sha256=file_sha(selection_path), target="Cityscapes val500", city_manifest_sha256=runner.CITY_SHA,
+                    city_input_sha256=city_inputs, runtime=runtime, python=runner.sys.version, gpu="test GPU",
+                    crop=runner.CROP, stride=runner.STRIDE, tile_batch=runner.TILE_BATCH, formal_optimizer_updates=0)
+    city_path = args.output / "eval/cityscapes.json"
+    for name in city_jobs:
+        write_json(city_path.parent / name / "city_progress.json", dict(
+            identity=dict(protocol=protocol, checkpoint_sha256=city_jobs[name]["checkpoint_sha256"]),
+            images=1, files=files, confusion=matrix.tolist(),
+        ))
+    if corrupt_city:
+        city_jobs[next(iter(city_jobs))]["cityscapes"]["miou"] = 0.2
+    write_json(city_path, dict(ok=True, jobs=city_jobs, protocol=protocol))
+    before = {p: p.read_bytes() for p in (training_path, selection_path, city_path)}
+    calls = []
+
+    def diagnostics(eval_args, pins, report_protocol, jobs, *, gradient_probe):
+        assert eval_args.output == city_path.parent and pins.keys() == jobs.keys() == city_jobs.keys()
+        assert report_protocol["git_sha"] == args.expected_sha
+        assert report_protocol["training_git_sha"] == report_protocol["cityscapes_git_sha"] == original
+        assert report_protocol["cityscapes_report_sha256"] == file_sha(city_path)
+        assert not gradient_probe
+        calls.append("diagnostics")
+
+    monkeypatch.setattr(runner, "evaluate_source_diagnostics", diagnostics)
+    if corrupt_city:
+        with pytest.raises(ValueError, match="Original Cityscapes result or progress differs"):
+            runner.run(args, release="ablation_terminal", recover_terminal_diagnostics=True)
+        assert calls == []
+    else:
+        runner.run(args, release="ablation_terminal", recover_terminal_diagnostics=True)
+        assert calls == ["diagnostics"]
+    assert all(p.read_bytes() == data for p, data in before.items())

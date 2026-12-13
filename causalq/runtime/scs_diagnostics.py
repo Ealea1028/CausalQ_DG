@@ -59,13 +59,13 @@ def query_slot_cosine(bank):
     return F.cosine_similarity(bank[..., left, :], bank[..., right, :], dim=-1).mean(dim=-1)
 
 
-def semantic_scores(model, views, **intervention):
+def semantic_scores(model, views, *, observe=None, patch_valid=None, **intervention):
     with torch.autocast(views.device.type, dtype=torch.bfloat16, enabled=views.is_cuda):
-        feature, _ = model.backbone(views, **intervention)
+        feature, _ = model.backbone(views, observe=observe, patch_valid=patch_valid, **intervention)
     size = tuple(views.shape[-2:])
     meta = [{"img_shape": size, "pad_shape": size} for _ in views]
     scores = model.head.predict((rein_pyramid(feature), model.query_embed.weight), meta, {})
-    return fuse_terminal_scores(model, scores, feature, observe=observe)
+    return fuse_terminal_scores(model, scores, feature, observe=observe, patch_valid=patch_valid)
 
 
 def intervention_statistics(model, views, label, full, layers, classes):

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-SHA=${1:?usage: run_scs_ablation.sh FULL_GIT_SHA [RELEASE]}
+SHA=${1:?usage: run_scs_ablation.sh FULL_GIT_SHA [RELEASE] [--recover-terminal-diagnostics]}
 RELEASE=${2:-ablation_a2_a5}
 case "$RELEASE" in
   ablation_a2_a5) OUTPUT_NAME=scs_ablation ;;
@@ -20,6 +20,13 @@ test "$(git rev-parse HEAD)" = "$SHA"
 BASE=/root/autodl-tmp
 PY="$BASE/outputs/scs_p0_setup_2eb18c2_nP68O8/env/bin/python"
 OUT="$BASE/outputs/CausalQ_DG/${OUTPUT_NAME}_${SHA:0:7}"
+RECOVERY=()
+if (( $# > 2 )); then
+  [[ "$#" = 3 && "$RELEASE" = ablation_terminal && "$3" = --recover-terminal-diagnostics ]]
+  RECOVERY=("$3")
+  OUT="$BASE/outputs/CausalQ_DG/scs_ablation_terminal_dadcd6a"
+  test -s "$OUT/eval/cityscapes.json"
+fi
 test -x "$PY"
 mkdir -p "$OUT"
 echo "OUT=$OUT"
@@ -35,7 +42,7 @@ monitor=$!
 trap 'kill "$monitor" 2>/dev/null || true' EXIT
 "$PY" -u -m tools.run_scs_ablation --expected-sha "$SHA" --release "$RELEASE" \
   --rein-root "$BASE/external/rein-phase16-dc063429" --gta-root "$BASE/datasets/gta5" \
-  --city-root "$BASE/datasets/cityscapes" --output "$OUT" 2>&1 | tee -a "$OUT/ablation.log"
+  --city-root "$BASE/datasets/cityscapes" --output "$OUT" "${RECOVERY[@]}" 2>&1 | tee -a "$OUT/ablation.log"
 kill "$monitor" 2>/dev/null || true
 wait "$monitor" 2>/dev/null || true
 trap - EXIT

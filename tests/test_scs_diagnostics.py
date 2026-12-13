@@ -5,9 +5,41 @@ import pytest
 import torch
 
 from causalq.models.scs import SCSConfig, SCSInjector
-from causalq.runtime.scs_diagnostics import layer_statistics, memory_components, query_slot_cosine, remove_value_component
+from causalq.models.scs_terminal import TerminalCausalQ
+from causalq.runtime.scs_diagnostics import (
+    layer_statistics, memory_components, query_slot_cosine, remove_value_component, semantic_scores,
+)
 from tools import evaluate_scs_selected
 from tools.evaluate_scs_selected import elementwise_mean
+
+
+@pytest.mark.parametrize("terminal", [False, True])
+def test_semantic_scores_forwards_observer_with_and_without_terminal_readout(terminal):
+    patches = torch.randn(2, 4, 16)
+    patch_map = patches.transpose(1, 2).reshape(2, 16, 2, 2)
+    features = SimpleNamespace(patch_tokens=patches, patch_map=patch_map, intermediate_maps=(patch_map,) * 4)
+    injector = SCSInjector(SCSConfig(16, 8, 3, 2, 2, (1,)))
+    branch = TerminalCausalQ(16, 8, num_classes=3, num_heads=2) if terminal else None
+    if branch is not None:
+        torch.nn.init.constant_(branch.readout.alpha, 0.2)
+    seen = []
+
+    def backbone(views, *, observe, patch_valid, **intervention):
+        if not terminal:
+            injector(1, patches, observe=observe, patch_valid=patch_valid)
+        return features, None
+
+    def predict(inputs, meta, config):
+        return torch.ones(2, 3, 32, 32)
+
+    model = SimpleNamespace(backbone=backbone, terminal=branch,
+                            head=SimpleNamespace(predict=predict), query_embed=torch.nn.Embedding(2, 2))
+    views = torch.randn(2, 3, 32, 32)
+    with torch.no_grad():
+        expected = semantic_scores(model, views)
+        observed = semantic_scores(model, views, observe=lambda layer, *_: seen.append(layer))
+    torch.testing.assert_close(observed, expected)
+    assert seen == [24 if terminal else 1]
 
 
 def test_paired_memory_and_gt_responsibility_have_known_values():
