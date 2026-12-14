@@ -23,6 +23,13 @@ initialization, GTA5-only checkpoint selection and locked Cityscapes
 evaluation. Report the 38 extra tokens at each selected block, training
 throughput and peak memory from the existing training logs.
 
+The confirmation release fixes the near-budget recipe to its seed-0 file
+digest and adds seeds 1 and 2 on both backbones. It tests the prepend
+mechanism at the A4 adapter budget across the existing paired seeds.
+Use the accepted seed-0 VPT results and the existing three-seed A3 and A4
+results for the comparison. Match decoder initialization by seed and
+retain the independent GTA5 checkpoint selection for each run.
+
 ## CausalQ-SCS terminal CausalQ
 
 The A1 controls reuse the historical grouped class bank, one-way query

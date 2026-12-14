@@ -10,6 +10,25 @@ from tools.run_scs_confirmation import jobs_for
 from tools.train_scs_p4 import PROJECT_ROOT, read_json, released_recipe
 
 
+def test_vpt_confirmation_pins_seed_zero_recipe_and_releases_only_budget_arm(tmp_path):
+    source = PROJECT_ROOT / "configs/scs"
+    for name in ("p4_seed0.json", "ablation_vpt.json", "ablation_vpt_confirmation.json"):
+        (tmp_path / name).write_bytes((source / name).read_bytes().replace(b"\r\n", b"\n"))
+    base_path = tmp_path / "p4_seed0.json"
+    first = tmp_path / "ablation_vpt.json"
+    base = read_json(base_path)
+    confirm = read_json(tmp_path / "ablation_vpt_confirmation.json")
+    assert jobs_for(confirm) == [(s, "C_vpt_budget", tuple(confirm["backbones"])) for s in (1, 2)]
+    for seed, arm, backbones in jobs_for(confirm):
+        for backbone in backbones:
+            assert released_recipe(base_path, base, arm, backbone, seed) == released_recipe(base_path, base, arm, backbone, 0)
+            with pytest.raises(ValueError, match="not released"):
+                released_recipe(base_path, base, "C_vpt", backbone, seed)
+    first.write_bytes(first.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="differs from the confirmation pin"):
+        released_recipe(base_path, base, "C_vpt_budget", confirm["backbones"][0], 1)
+
+
 def test_ablation_releases_only_the_four_paired_seed_zero_jobs(tmp_path):
     source = PROJECT_ROOT / "configs/scs"
     for name in ("p4_seed0.json", "confirmation.json", "ablation_a2_a5.json", "ablation_a3.json",
@@ -184,6 +203,7 @@ def test_capacity_release_changes_one_setting_at_a_time(tmp_path):
     ("ablation_capacity", ["P_d64", "P_d96", "P_r1", "P_r4"], [0]),
     ("ablation_terminal", ["A1", "A1_budget"], [0]),
     ("ablation_vpt", ["C_vpt", "C_vpt_budget"], [0]),
+    ("ablation_vpt_confirmation", ["C_vpt_budget"], [1, 2]),
 ])
 def test_ablation_opens_target_after_persisting_source_selection(
     tmp_path, monkeypatch, corrupt_checkpoint, release, arms, seeds,
