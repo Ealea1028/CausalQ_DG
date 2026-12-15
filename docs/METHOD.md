@@ -1,5 +1,21 @@
 # Method contract
 
+## CausalQ-SCS Stage 4 source-only mechanism diagnostics
+
+Run the six original GTA5-locked A4 checkpoints across seeds 0, 1 and 2,
+each on the first 16 images of the accepted 128-image GTA5 diagnostic
+manifest. Reuse the original view and four deterministic photometric
+views on the same crop. Retain the 128-image memory summaries separately.
+
+Close each of the four Write layers in turn. On the final Write layer,
+remove a GT-present class's anchor, residual, or all of its Values while
+keeping the Keys and softmax denominator intact. Report per-view
+deterministic semantic CE changes, normalized and raw effect variance,
+and the change to the class's own semantic channel and other channels.
+Save per-image records, three previews per checkpoint, and the first image
+gradient decomposition across the four uses of the shared Query bank.
+This diagnostic release performs zero optimizer updates and uses GTA5 only.
+
 ## CausalQ-SCS selected VPT
 
 The selected-layer VPT control feeds independent learnable prompts into

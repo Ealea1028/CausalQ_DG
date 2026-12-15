@@ -124,7 +124,8 @@ def query_gradient_probe(model, image, label):
 
 
 def diagnostics(model, dataset, ids, out, identity, *,
-                intervention_images=INTERVENTION_IMAGES, preview_images=3, gradient_probe=True):
+                intervention_images=INTERVENTION_IMAGES, preview_images=3, gradient_probe=True,
+                include_class_removal=False):
     index = {sample.sample_id: i for i, sample in enumerate(dataset.pairs)}
     records = out / "paired_records"
     records.mkdir(exist_ok=True)
@@ -162,7 +163,9 @@ def diagnostics(model, dataset, ids, out, identity, *,
                 if position < intervention_images:
                     classes = torch.unique(label[label != 255]).tolist()
                     if classes:
-                        row["interventions"] = intervention_statistics(model, views, label, scores, layers, classes)
+                        row["interventions"] = intervention_statistics(
+                            model, views, label, scores, layers, classes, include_class=include_class_removal,
+                        )
             if gradient_probe and position == 0 and label.ne(255).any().item():
                 row["query_gradient"] = query_gradient_probe(model, views[:1], label)
             row["layers"] = metrics
@@ -180,7 +183,8 @@ def diagnostics(model, dataset, ids, out, identity, *,
     intervened = [row["interventions"] for row in rows if "interventions" in row]
     utilities = {str(layer): [r["layer_removal_utility"][str(layer)] for r in intervened] for layer in layers}
     effects = {}
-    for kind in ("anchor", "residual"):
+    components = ("anchor", "residual", "class") if include_class_removal else ("anchor", "residual")
+    for kind in components:
         effects[kind] = {
             name: float(np.mean([np.mean([cls[kind][name] for cls in r["last_layer_value_effect"].values()])
                                   for r in intervened]))
@@ -198,6 +202,17 @@ def diagnostics(model, dataset, ids, out, identity, *,
         summary["responsibility_basis"] = "terminal_cosine_softmax_over_slots"
     elif prompter is not None:
         summary["responsibility_basis"] = "patch_contextual_prompt_cosine_softmax_over_slots"
+    if include_class_removal and intervened:
+        summary["layer_mean_ce_delta_by_view"] = {
+            str(layer): np.mean([r["layer_removal_utility_by_view"][str(layer)] for r in intervened], axis=0).tolist()
+            for layer in layers
+        }
+        class_rows = [list(r["last_layer_class_value_utility"].values()) for r in intervened]
+        summary["last_layer_class_utility"] = {
+            key: np.mean([np.mean([row[key] for row in image], axis=0) for image in class_rows], axis=0).tolist()
+            for key in ("ce_delta_by_view", "own_channel_abs_mean", "other_channel_abs_mean")
+        }
+        summary["last_layer_class_utility"]["image_class_pairs"] = sum(map(len, class_rows))
     return summary
 
 

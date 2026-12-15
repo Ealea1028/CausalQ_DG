@@ -20,8 +20,13 @@ def memory_components(memory):
 
 def remove_value_component(memory, cls, component, *, queries_per_class=2):
     values = memory.unflatten(1, (-1, queries_per_class)).clone()
-    anchor, residual = memory_components(values[:, cls])
-    values[:, cls] = residual if component == "anchor" else anchor
+    if component == "class":
+        values[:, cls] = 0
+    else:
+        if component not in ("anchor", "residual"):
+            raise ValueError(f"Unknown Value component: {component}")
+        anchor, residual = memory_components(values[:, cls])
+        values[:, cls] = residual if component == "anchor" else anchor
     return values.flatten(1, 2)
 
 
@@ -68,20 +73,31 @@ def semantic_scores(model, views, *, observe=None, patch_valid=None, **intervent
     return fuse_terminal_scores(model, scores, feature, observe=observe, patch_valid=patch_valid)
 
 
-def intervention_statistics(model, views, label, full, layers, classes):
+def intervention_statistics(model, views, label, full, layers, classes, *, include_class=False):
     queries_per_class = model.backbone.injector.config.queries_per_class
     batch_labels = label.expand(len(views), -1, -1)
     full_loss = F.cross_entropy(full, batch_labels, ignore_index=255, reduction="mean")
+    valid = label.ne(255)
+
+    def ce_by_view(scores):
+        loss = F.cross_entropy(scores, batch_labels, ignore_index=255, reduction="none")
+        return loss.flatten(1).sum(1) / valid.sum()
+
+    full_by_view = ce_by_view(full) if include_class else None
     removal = {}
+    removal_by_view = {}
     for layer in layers:
         dropped = semantic_scores(model, views, disabled_layers=(layer,))
         loss = F.cross_entropy(dropped, batch_labels, ignore_index=255, reduction="mean")
         removal[str(layer)] = float(loss - full_loss)
+        if include_class:
+            removal_by_view[str(layer)] = (ce_by_view(dropped) - full_by_view).tolist()
     effects = {}
-    valid = label.ne(255)
+    class_utility = {}
+    components = ("anchor", "residual", "class") if include_class else ("anchor", "residual")
     for cls in classes:
         effects[str(cls)] = {}
-        for kind in ("anchor", "residual"):
+        for kind in components:
             def remove(memory):
                 return remove_value_component(memory, cls, kind, queries_per_class=queries_per_class)
 
@@ -90,4 +106,15 @@ def intervention_statistics(model, views, label, full, layers, classes):
             effects[str(cls)][kind] = dict(
                 zip(("variance", "rms", "normalized_variance"), moments(effect, 0).tolist(), strict=True)
             )
-    return dict(layer_removal_utility=removal, last_layer_value_effect=effects)
+            if kind == "class":
+                other = torch.arange(full.shape[1], device=full.device).ne(cls)
+                other_delta = (full[:, other] - dropped[:, other])[:, :, valid]
+                class_utility[str(cls)] = dict(
+                    ce_delta_by_view=(ce_by_view(dropped) - full_by_view).tolist(),
+                    own_channel_abs_mean=float(effect.abs().mean()),
+                    other_channel_abs_mean=float(other_delta.abs().mean()),
+                )
+    result = dict(layer_removal_utility=removal, last_layer_value_effect=effects)
+    if include_class:
+        result.update(layer_removal_utility_by_view=removal_by_view, last_layer_class_value_utility=class_utility)
+    return result

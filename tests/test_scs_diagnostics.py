@@ -6,8 +6,10 @@ import torch
 
 from causalq.models.scs import SCSConfig, SCSInjector
 from causalq.models.scs_terminal import TerminalCausalQ
+from causalq.runtime import scs_diagnostics
 from causalq.runtime.scs_diagnostics import (
-    layer_statistics, memory_components, query_slot_cosine, remove_value_component, semantic_scores,
+    intervention_statistics, layer_statistics, memory_components, query_slot_cosine, remove_value_component,
+    semantic_scores,
 )
 from tools import evaluate_scs_selected
 from tools.evaluate_scs_selected import elementwise_mean
@@ -66,6 +68,47 @@ def test_components_only_change_the_selected_values():
     torch.testing.assert_close(cut[:, 4:6], residual[:, 2])
     torch.testing.assert_close(cut[:, :4], original[:, :4], rtol=0, atol=0)
     torch.testing.assert_close(cut[:, 6:], original[:, 6:], rtol=0, atol=0)
+    removed = remove_value_component(original, 2, "class")
+    assert removed[:, 4:6].count_nonzero() == 0
+    torch.testing.assert_close(removed[:, :4], original[:, :4], rtol=0, atol=0)
+    torch.testing.assert_close(removed[:, 6:], original[:, 6:], rtol=0, atol=0)
+
+
+def test_zeroing_every_value_matches_bypassing_the_write():
+    model = SCSInjector(SCSConfig(16, 8, 3, 2, 2, (1,))).eval()
+    with torch.no_grad():
+        model.bridges["1"].up.weight.normal_()
+    patches = torch.randn(2, 5, 16)
+    full, _ = model(1, patches)
+    cut, _ = model(1, patches, value_transform=torch.zeros_like)
+    assert not torch.equal(full, patches)
+    torch.testing.assert_close(cut, patches, rtol=0, atol=0)
+
+
+def test_complete_class_removal_records_paired_utility_and_channel_selectivity(monkeypatch):
+    model = SimpleNamespace(backbone=SimpleNamespace(injector=SimpleNamespace(
+        config=SimpleNamespace(queries_per_class=2),
+    )))
+    memory = torch.tensor([[[2.0], [1.0], [0.0], [0.0]], [[4.0], [1.0], [0.0], [0.0]]])
+
+    def scores(values):
+        return values.unflatten(1, (2, 2)).sum(2).reshape(2, 2, 1, 1)
+
+    def intervene(_model, views, *, disabled_layers=(), value_transforms=None):
+        if disabled_layers:
+            return scores(torch.zeros_like(memory))
+        return scores(value_transforms[24](memory))
+
+    monkeypatch.setattr(scs_diagnostics, "semantic_scores", intervene)
+    report = intervention_statistics(
+        model, torch.zeros(2, 3, 1, 1), torch.zeros(1, 1, dtype=torch.int64),
+        scores(memory), (24,), [0], include_class=True,
+    )
+    utility = report["last_layer_class_value_utility"]["0"]
+    assert utility["ce_delta_by_view"] == report["layer_removal_utility_by_view"]["24"]
+    assert utility["ce_delta_by_view"][1] > utility["ce_delta_by_view"][0] > 0
+    assert utility["own_channel_abs_mean"] == 4 and utility["other_channel_abs_mean"] == 0
+    assert report["last_layer_value_effect"]["0"]["class"]["variance"] == 1
 
 
 @pytest.mark.parametrize("slots", [1, 4])

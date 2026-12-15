@@ -1,6 +1,6 @@
 # CausalQ-DG
 
-## CausalQ-SCS — VPT accepted, near-budget confirmation released
+## CausalQ-SCS — VPT confirmation accepted, Stage 4 released
 
 The eight seed-0 capacity jobs completed 320,000 updates and all selected the
 40k checkpoint on the GTA5 holdout. Cityscapes val500 peaks at 69.34% for
@@ -14,8 +14,12 @@ same-width and near-budget order are 64.86% / 65.22% on DINOv2-L and
 links the original target evaluation and the recovered source diagnostics.
 The four [seed-0 selected VPT results](docs/causalq_scs/ablation_vpt_acceptance.json)
 are accepted. The near-budget Cityscapes scores are 66.39% on DINOv2-L and
-70.21% on DINOv3-L. The next release adds seeds 1 and 2 for the
-[near-budget VPT comparison](docs/METHOD.md#causalq-scs-selected-vpt).
+70.21% on DINOv3-L. Across three paired seeds, A4 exceeds near-budget VPT
+by 1.85 and 0.49 Cityscapes percentage points respectively. Both paired
+95% intervals include zero. See the
+[confirmation results](docs/causalq_scs/ablation_vpt_confirmation_acceptance.json).
+The next release runs [Stage 4 source-only diagnostics](docs/METHOD.md#causalq-scs-stage-4-source-only-mechanism-diagnostics)
+on the locked A4 checkpoints.
 
 ## Completed — LoRA CausalQ study, Phase39–46
 
