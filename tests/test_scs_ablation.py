@@ -10,6 +10,21 @@ from tools.run_scs_confirmation import jobs_for
 from tools.train_scs_p4 import PROJECT_ROOT, read_json, released_recipe
 
 
+def test_cqe_release_keeps_a4_recipe_and_adds_one_weight(tmp_path):
+    source = PROJECT_ROOT / "configs/scs"
+    for name in ("p4_seed0.json", "ablation_cqe.json"):
+        (tmp_path / name).write_bytes((source / name).read_bytes().replace(b"\r\n", b"\n"))
+    base_path = tmp_path / "p4_seed0.json"
+    base = read_json(base_path)
+    release = read_json(tmp_path / "ablation_cqe.json")
+    for seed, arm, backbones in jobs_for(release):
+        assert seed == 0 and len(backbones) == 2
+        for backbone in backbones:
+            assert released_recipe(base_path, base, arm, backbone, seed) == dict(base["arms"]["A4"], cqe_weight=1.0)
+            with pytest.raises(ValueError, match="not released"):
+                released_recipe(base_path, base, arm, backbone, 1)
+
+
 def test_vpt_confirmation_pins_seed_zero_recipe_and_releases_only_budget_arm(tmp_path):
     source = PROJECT_ROOT / "configs/scs"
     for name in ("p4_seed0.json", "ablation_vpt.json", "ablation_vpt_confirmation.json"):
@@ -204,6 +219,7 @@ def test_capacity_release_changes_one_setting_at_a_time(tmp_path):
     ("ablation_terminal", ["A1", "A1_budget"], [0]),
     ("ablation_vpt", ["C_vpt", "C_vpt_budget"], [0]),
     ("ablation_vpt_confirmation", ["C_vpt_budget"], [1, 2]),
+    ("ablation_cqe", ["E_cqe"], [0]),
 ])
 def test_ablation_opens_target_after_persisting_source_selection(
     tmp_path, monkeypatch, corrupt_checkpoint, release, arms, seeds,
@@ -243,12 +259,14 @@ def test_ablation_opens_target_after_persisting_source_selection(
             checkpoint.write_bytes(b"changed")
         return report
 
-    def evaluate(eval_args, pins, protocol, *, gradient_probe):
+    def evaluate(eval_args, pins, protocol, *, gradient_probe, intervention_images=0):
         assert eval_args.output == args.output / "eval" and eval_args.city_root == args.city_root
         assert pins[job]["identity"] == identity
         assert protocol["selection_sha256"] == file_sha(selection_path)
         assert gradient_probe == (release in ("ablation_s0_s1", "ablation_s2", "ablation_positions",
-                                              "ablation_layer_counts", "ablation_matched_budget", "ablation_capacity"))
+                                              "ablation_layer_counts", "ablation_matched_budget",
+                                              "ablation_capacity", "ablation_cqe"))
+        assert intervention_images == (16 if release == "ablation_cqe" else 0)
         calls.append("target")
 
     monkeypatch.setattr(run_scs_ablation, "run_training", train)

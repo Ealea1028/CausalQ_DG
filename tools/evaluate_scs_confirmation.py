@@ -51,7 +51,7 @@ def evaluation_runtime():
     return runtime
 
 
-def evaluate_locked(args, pins, protocol, *, gradient_probe=False):
+def evaluate_locked(args, pins, protocol, *, gradient_probe=False, intervention_images=0):
     if evaluation_runtime() != protocol["runtime"] or file_sha(CITY_IDS) != CITY_SHA:
         raise ValueError("Runtime or Cityscapes membership differs from the frozen protocol")
     args.output.mkdir(parents=True, exist_ok=True)
@@ -71,10 +71,11 @@ def evaluate_locked(args, pins, protocol, *, gradient_probe=False):
         del model
         torch.cuda.empty_cache()
     write_json(args.output / "cityscapes.json", dict(ok=True, protocol=protocol, jobs=jobs))
-    evaluate_source_diagnostics(args, pins, protocol, jobs, gradient_probe=gradient_probe)
+    evaluate_source_diagnostics(args, pins, protocol, jobs,
+                                gradient_probe=gradient_probe, intervention_images=intervention_images)
 
 
-def evaluate_source_diagnostics(args, pins, protocol, jobs, *, gradient_probe=False):
+def evaluate_source_diagnostics(args, pins, protocol, jobs, *, gradient_probe=False, intervention_images=0):
     if evaluation_runtime() != protocol["runtime"]:
         raise ValueError("Runtime differs from the locked evaluation")
     holdout = build_source_datasets(args.gta_root, None, None)[1]
@@ -82,7 +83,9 @@ def evaluate_source_diagnostics(args, pins, protocol, jobs, *, gradient_probe=Fa
     if len(ids) != 128 or len(set(ids)) != 128 or set(ids) - {p.sample_id for p in holdout.pairs}:
         raise ValueError("Expected the same 128 diagnostic holdout images as seed 0")
     diagnostic_protocol = dict(protocol, diagnostic_manifest_sha256=file_sha(SOURCE_IDS),
-                               diagnostic_intervention_images=0, diagnostic_gradient_probe=gradient_probe)
+                               diagnostic_intervention_images=intervention_images, diagnostic_gradient_probe=gradient_probe)
+    if intervention_images:
+        diagnostic_protocol["diagnostic_class_value_removal"] = True
     for job, record in pins.items():
         if record["identity"]["arm"] == "A0":
             jobs[job]["source_diagnostics"] = {"applicable": False, "reason": "No SCS query memory"}
@@ -91,8 +94,9 @@ def evaluate_source_diagnostics(args, pins, protocol, jobs, *, gradient_probe=Fa
         model, = make_models(record["identity"], [(selected["step"], Path(selected["checkpoint"]))], args.rein_root)
         identity = dict(protocol=diagnostic_protocol, checkpoint_sha256=selected["sha256"])
         jobs[job]["source_diagnostics"] = diagnostics(model, holdout, ids, args.output / job, identity,
-                                                      intervention_images=0, preview_images=0,
-                                                      gradient_probe=gradient_probe)
+                                                      intervention_images=intervention_images, preview_images=0,
+                                                      gradient_probe=gradient_probe,
+                                                      include_class_removal=bool(intervention_images))
         del model
         torch.cuda.empty_cache()
     write_json(args.output / "report.json", dict(ok=True, protocol=diagnostic_protocol, jobs=jobs))

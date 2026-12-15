@@ -1,6 +1,6 @@
 # CausalQ-DG
 
-## CausalQ-SCS — VPT confirmation accepted, Stage 4 released
+## CausalQ-SCS — Stage 4 accepted, Anchor CQE comparison released
 
 The eight seed-0 capacity jobs completed 320,000 updates and all selected the
 40k checkpoint on the GTA5 holdout. Cityscapes val500 peaks at 69.34% for
@@ -18,8 +18,12 @@ are accepted. The near-budget Cityscapes scores are 66.39% on DINOv2-L and
 by 1.85 and 0.49 Cityscapes percentage points respectively. Both paired
 95% intervals include zero. See the
 [confirmation results](docs/causalq_scs/ablation_vpt_confirmation_acceptance.json).
-The next release runs [Stage 4 source-only diagnostics](docs/METHOD.md#causalq-scs-stage-4-source-only-mechanism-diagnostics)
-on the locked A4 checkpoints.
+The [Stage 4 diagnostics](docs/causalq_scs/mechanisms_acceptance.json) cover
+six locked A4 checkpoints and 96 paired image records. Anchor removal
+produces a larger mean semantic-score RMS effect than residual removal
+on both backbones. The sign of whole-class Value removal's average
+semantic CE change differs by backbone. The next release is the
+[independent Anchor CQE comparison](docs/METHOD.md#causalq-scs-stage-5-anchor-cqe).
 
 ## Completed — LoRA CausalQ study, Phase39–46
 

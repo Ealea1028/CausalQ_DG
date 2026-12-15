@@ -147,7 +147,10 @@ def run(args, *, release="ablation_a2_a5", recover_terminal_diagnostics=False):
         print("Reusing completed GTA5 selection and Cityscapes results; running source diagnostics only", flush=True)
         evaluate_source_diagnostics(eval_args, pins, protocol, jobs, gradient_probe=gradient_probe)
     else:
-        evaluate_locked(eval_args, pins, protocol, gradient_probe=gradient_probe)
+        options = {"gradient_probe": gradient_probe}
+        if "diagnostic_intervention_images" in config:
+            options["intervention_images"] = config["diagnostic_intervention_images"]
+        evaluate_locked(eval_args, pins, protocol, **options)
 
 
 def main():
@@ -158,7 +161,7 @@ def main():
                         choices=("ablation_a2_a5", "ablation_a3", "ablation_a3_confirmation",
                                  "ablation_s0_s1", "ablation_s2", "ablation_positions", "ablation_layer_counts",
                                  "ablation_matched_budget", "ablation_capacity", "ablation_terminal",
-                                 "ablation_vpt", "ablation_vpt_confirmation"))
+                                 "ablation_vpt", "ablation_vpt_confirmation", "ablation_cqe"))
     for name in ("rein-root", "gta-root", "city-root", "output"):
         parser.add_argument("--" + name, required=True, type=Path)
     args = parser.parse_args()

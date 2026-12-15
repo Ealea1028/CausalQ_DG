@@ -15,6 +15,7 @@ from torch.utils.data import DataLoader
 from causalq.datasets.strict_source import build_source_datasets, source_manifest_metadata
 from causalq.models.backbone_factory import build_backbone
 from causalq.models.scs_segmentor import SCSBackbone, build_scs_segmentor
+from causalq.runtime.scs_cqe import anchor_cqe_backward
 from causalq.runtime.identity import file_sha, tree_digest, write_json
 from causalq.runtime.input_stream import worker_init
 from causalq.runtime.scs_source import REIN_TRAIN_CONFIG, ReinPairedSource
@@ -71,6 +72,7 @@ def released_recipe(config_path, config, arm, backbone, seed):
     if seed == config["seed"] and arm in config["released_arms"]:
         return config["arms"][arm]
     release_name = {
+        "E_cqe": "ablation_cqe",
         "C_vpt": "ablation_vpt", "C_vpt_budget": "ablation_vpt",
         "A1": "ablation_terminal", "A1_budget": "ablation_terminal",
         "A2": "ablation_a2_a5", "A3": "ablation_a3", "A5": "ablation_a2_a5",
@@ -190,6 +192,7 @@ def run(args):
         return
 
     if step < TOTAL_UPDATES:
+        cqe_weight = recipe.get("cqe_weight", 0.0)
         pairs = build_source_datasets(args.gta_root, None, None)[0].pairs
         rein_train = Config.fromfile(str(args.rein_root / REIN_TRAIN_CONFIG))
         pipeline = rein_train.train_pipeline[2:6]
@@ -222,13 +225,22 @@ def run(args):
             optimizer.zero_grad(set_to_none=True)
             loss = paired_scs_backward(model, views[:, 0], views[:, 1], labels,
                                        auxiliary_weight=recipe["aux_weight"], amp=True, patch_valid=mask)
+            cqe_fields = {}
+            if cqe_weight:
+                cqe = anchor_cqe_backward(model, views[:, 0], views[:, 1], labels,
+                                          weight=cqe_weight, draw=seed * TOTAL_UPDATES + step, patch_valid=mask)
+                cqe_value = cqe.item()
+                if not math.isfinite(cqe_value) or (step == 1 and cqe_value != 0):
+                    raise RuntimeError(f"Invalid Anchor CQE loss at update {step}: {cqe_value}")
+                loss = loss + cqe
+                cqe_fields["weighted_anchor_cqe"] = cqe_value
             value = loss.item()
             if not math.isfinite(value):
                 raise RuntimeError(f"Nonfinite task loss at {step}")
-            if step == start_step + 1:
+            if step == start_step + 1 or (cqe_weight and step == 2):
                 finite = [p.grad.isfinite().all() for p in model.parameters() if p.grad is not None]
                 if not finite or not torch.stack(finite).all().item():
-                    raise RuntimeError("First optimizer update has absent or nonfinite gradients")
+                    raise RuntimeError(f"Optimizer update {step} has absent or nonfinite gradients")
                 if backbone.prompter is not None:
                     prompts = backbone.prompter
                     grad = prompts.query_bank.grad
@@ -249,7 +261,7 @@ def run(args):
                 print(json.dumps(dict(terminal_update=step, gradient_norm=norm)), flush=True)
             optimizer.step()
             scheduler.step()
-            if step % 50 == 0 or step == start_step + 1:
+            if step % 50 == 0 or step == start_step + 1 or (cqe_weight and step == 2):
                 elapsed = time.monotonic() - window_time
                 updates = 1 if step == start_step + 1 else step - window_step
                 print(json.dumps(dict(step=step, loss=value, lr=scheduler.get_last_lr()[0],
@@ -257,7 +269,7 @@ def run(args):
                                       source_images_per_s=4 * updates / elapsed, workers=workers,
                                       data_wait_fraction=data_wait / elapsed,
                                       peak_allocated_bytes=torch.cuda.max_memory_allocated(),
-                                      peak_reserved_bytes=torch.cuda.max_memory_reserved())), flush=True)
+                                      peak_reserved_bytes=torch.cuda.max_memory_reserved(), **cqe_fields)), flush=True)
                 window_step, window_time = step, time.monotonic()
                 data_wait = 0.0
             if (step == start_step + 1 or step % config["resume_interval"] == 0
@@ -292,7 +304,7 @@ def main():
                         choices=("A0", "A1", "A1_budget", "A2", "A3", "A4", "A5", "S0", "S1", "S2",
                                  "L_shallow", "L_uniform", "L_late", "L_j2", "L_j6", "L_j24",
                                  "L_b1", "L_b2", "L_b6", "P_d64", "P_d96", "P_r1", "P_r4",
-                                 "C_vpt", "C_vpt_budget"))
+                                 "C_vpt", "C_vpt_budget", "E_cqe"))
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--until", type=int, default=TOTAL_UPDATES)
     parser.add_argument("--max-workers", type=int, default=2**31 - 1)

@@ -1,5 +1,31 @@
 # Method contract
 
+## CausalQ-SCS Stage 5 Anchor CQE
+
+The independent E_cqe release compares the existing seed-0 A4 runs with
+two new 40k-step runs, one per backbone. It adds the repository's existing
+causal_query_effect_loss with lambda 1.0, Smooth L1 beta 1.0 and epsilon
+1e-6. E_cqe uses the A4 architecture, parameter count, initialization,
+paired views, task and auxiliary losses, training budget and source-only
+selection protocol.
+
+Use the final Write layer's per-class Anchor Value removal from Stage 4
+to form the corresponding REIN class-score difference. The original
+effect is detached. Only the styled effect receives the CQE gradient.
+Use a deterministic semantic decoder forward for the effect, then restore
+the decoder's training mode. Each update samples one of the union of
+GT-present classes using the seed and global step. With U union classes,
+I images containing the sampled class and P image/class pairs, weight
+the existing CQE mean over those I images by U*I/P. The expectation
+matches the existing full image/class mean and bounds the counterfactual
+cost. Both sides use the same valid spatial pixels.
+
+Verify zero initial CQE and finite gradients on the first two updates.
+After GTA5 selects the weight, report Cityscapes and the paired GTA5
+effect diagnostics. The first 16 images use the same intervention
+definitions as Stage 4. Treat effect stability and task mIoU as separate
+measurements.
+
 ## CausalQ-SCS Stage 4 source-only mechanism diagnostics
 
 Run the six original GTA5-locked A4 checkpoints across seeds 0, 1 and 2,
