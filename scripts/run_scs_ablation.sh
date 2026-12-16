@@ -16,6 +16,7 @@ case "$RELEASE" in
   ablation_vpt) OUTPUT_NAME=scs_ablation_vpt ;;
   ablation_vpt_confirmation) OUTPUT_NAME=scs_ablation_vpt_confirmation ;;
   ablation_cqe) OUTPUT_NAME=scs_ablation_cqe ;;
+  ablation_cqe_confirmation) OUTPUT_NAME=scs_ablation_cqe_confirmation ;;
   *) echo "Unknown release: $RELEASE"; exit 2 ;;
 esac
 [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]

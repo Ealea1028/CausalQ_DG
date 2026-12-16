@@ -86,7 +86,7 @@ def released_recipe(config_path, config, arm, backbone, seed):
     recipe_path = config_path.with_name(f"{release_name}.json")
     recipe_release = read_json(recipe_path)
     release = recipe_release
-    if seed != config["seed"] and arm in ("A3", "C_vpt_budget"):
+    if seed != config["seed"] and arm in ("A3", "C_vpt_budget", "E_cqe"):
         release_name = f"{release_name}_confirmation"
         release = read_json(config_path.with_name(f"{release_name}.json"))
         if file_sha(recipe_path) != release["recipe_config_sha256"]:

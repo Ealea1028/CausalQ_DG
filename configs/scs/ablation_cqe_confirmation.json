@@ -1,0 +1,9 @@
+{
+  "seeds": [1, 2],
+  "arms": ["E_cqe"],
+  "backbones": ["dinov2_vitl14_hpi_p16", "dinov3_vitl16"],
+  "training_config_sha256": "486d5b9edf1c3b9f0a7764857280ea19ce990a9a333236182bf162c978cef21c",
+  "recipe_config_sha256": "06a20d9a481085ef7f7b504d42978887e3270b5e763562b3d59e03f1e3dcb1da",
+  "diagnostic_gradient_probe": true,
+  "diagnostic_intervention_images": 16
+}

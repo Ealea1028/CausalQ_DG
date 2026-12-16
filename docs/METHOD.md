@@ -26,6 +26,12 @@ effect diagnostics. The first 16 images use the same intervention
 definitions as Stage 4. Treat effect stability and task mIoU as separate
 measurements.
 
+The confirmation release pins the seed-0 CQE recipe digest and adds seeds 1
+and 2 on both backbones. Pair the results with the accepted A4 runs for
+seeds 0, 1 and 2. Use each run's GTA5-selected checkpoint for Cityscapes
+and the 16-image mechanism comparison. Report absolute and normalized
+Anchor-effect variance together with effect RMS and paired task deltas.
+
 ## CausalQ-SCS Stage 4 source-only mechanism diagnostics
 
 Run the six original GTA5-locked A4 checkpoints across seeds 0, 1 and 2,

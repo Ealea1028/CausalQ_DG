@@ -12,17 +12,26 @@ from tools.train_scs_p4 import PROJECT_ROOT, read_json, released_recipe
 
 def test_cqe_release_keeps_a4_recipe_and_adds_one_weight(tmp_path):
     source = PROJECT_ROOT / "configs/scs"
-    for name in ("p4_seed0.json", "ablation_cqe.json"):
+    for name in ("p4_seed0.json", "ablation_cqe.json", "ablation_cqe_confirmation.json"):
         (tmp_path / name).write_bytes((source / name).read_bytes().replace(b"\r\n", b"\n"))
     base_path = tmp_path / "p4_seed0.json"
+    first = tmp_path / "ablation_cqe.json"
     base = read_json(base_path)
-    release = read_json(tmp_path / "ablation_cqe.json")
+    release = read_json(first)
+    confirm = read_json(tmp_path / "ablation_cqe_confirmation.json")
+    assert jobs_for(confirm) == [(s, "E_cqe", tuple(release["backbones"])) for s in (1, 2)]
+    assert confirm["diagnostic_intervention_images"] == release["diagnostic_intervention_images"]
     for seed, arm, backbones in jobs_for(release):
         assert seed == 0 and len(backbones) == 2
         for backbone in backbones:
             assert released_recipe(base_path, base, arm, backbone, seed) == dict(base["arms"]["A4"], cqe_weight=1.0)
+            for confirm_seed in (1, 2):
+                assert released_recipe(base_path, base, arm, backbone, confirm_seed) == release["recipes"][arm]
             with pytest.raises(ValueError, match="not released"):
-                released_recipe(base_path, base, arm, backbone, 1)
+                released_recipe(base_path, base, arm, backbone, 3)
+    first.write_bytes(first.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="differs from the confirmation pin"):
+        released_recipe(base_path, base, "E_cqe", release["backbones"][0], 1)
 
 
 def test_vpt_confirmation_pins_seed_zero_recipe_and_releases_only_budget_arm(tmp_path):
@@ -220,6 +229,7 @@ def test_capacity_release_changes_one_setting_at_a_time(tmp_path):
     ("ablation_vpt", ["C_vpt", "C_vpt_budget"], [0]),
     ("ablation_vpt_confirmation", ["C_vpt_budget"], [1, 2]),
     ("ablation_cqe", ["E_cqe"], [0]),
+    ("ablation_cqe_confirmation", ["E_cqe"], [1, 2]),
 ])
 def test_ablation_opens_target_after_persisting_source_selection(
     tmp_path, monkeypatch, corrupt_checkpoint, release, arms, seeds,
@@ -265,8 +275,8 @@ def test_ablation_opens_target_after_persisting_source_selection(
         assert protocol["selection_sha256"] == file_sha(selection_path)
         assert gradient_probe == (release in ("ablation_s0_s1", "ablation_s2", "ablation_positions",
                                               "ablation_layer_counts", "ablation_matched_budget",
-                                              "ablation_capacity", "ablation_cqe"))
-        assert intervention_images == (16 if release == "ablation_cqe" else 0)
+                                              "ablation_capacity", "ablation_cqe", "ablation_cqe_confirmation"))
+        assert intervention_images == (16 if release in ("ablation_cqe", "ablation_cqe_confirmation") else 0)
         calls.append("target")
 
     monkeypatch.setattr(run_scs_ablation, "run_training", train)

@@ -1,6 +1,6 @@
 # CausalQ-DG
 
-## CausalQ-SCS — Stage 4 accepted, Anchor CQE comparison released
+## CausalQ-SCS — Anchor CQE seed 0 accepted, confirmation released
 
 The eight seed-0 capacity jobs completed 320,000 updates and all selected the
 40k checkpoint on the GTA5 holdout. Cityscapes val500 peaks at 69.34% for
@@ -22,8 +22,13 @@ The [Stage 4 diagnostics](docs/causalq_scs/mechanisms_acceptance.json) cover
 six locked A4 checkpoints and 96 paired image records. Anchor removal
 produces a larger mean semantic-score RMS effect than residual removal
 on both backbones. The sign of whole-class Value removal's average
-semantic CE change differs by backbone. The next release is the
-[independent Anchor CQE comparison](docs/METHOD.md#causalq-scs-stage-5-anchor-cqe).
+semantic CE change differs by backbone. In the
+[seed-0 Anchor CQE comparison](docs/causalq_scs/ablation_cqe_acceptance.json),
+normalized Anchor-effect variance decreases and absolute variance increases
+on both backbones. Cityscapes mIoU decreases by 0.86 and 1.44 percentage
+points on DINOv2-L and DINOv3-L respectively. The
+[confirmation release](docs/METHOD.md#causalq-scs-stage-5-anchor-cqe) adds
+seeds 1 and 2 to the paired comparison.
 
 ## Completed — LoRA CausalQ study, Phase39–46
 
