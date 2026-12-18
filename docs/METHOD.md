@@ -1,5 +1,18 @@
 # Method contract
 
+## CausalQ-SCS P6 inference measurements
+
+[Results](causalq_scs/p6_results.md) and [per-run costs](causalq_scs/p6_runs.csv)
+cover the 72 GTA5-selected checkpoints. Each model runs separately on one
+GPU with no optimizer updates. Use the first 16 images from the fixed GTA5
+diagnostic manifest, with the inputs already on the GPU. For each mode
+(512px center crop and native 1052 × 1914 slide), warm up five times on
+the first image. Record 16 synchronized wall times through argmax, the
+median and the peak allocated and reserved bytes. Where three seeds are
+available, report the arithmetic mean of those per-run medians. Preloading
+affects memory. The times exclude file I/O and host-to-device transfers.
+The local acceptance entry point is `python -m tools.accept_scs_p6 CausalQ_SCS/p6`.
+
 ## CausalQ-SCS Stage 5 Anchor CQE
 
 The independent E_cqe release compares the existing seed-0 A4 runs with

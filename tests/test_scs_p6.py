@@ -47,3 +47,35 @@ def test_p6_synchronized_latency_excludes_warmups(monkeypatch):
     assert result["median_ms"] == pytest.approx(15)
     image = torch.randn(3, 530, 580)
     assert torch.equal(profile.center(image), image[:, 9:521, 34:546])
+
+
+def test_p6_accepted_timings_reproduce_table_and_reject_invalid_measurements():
+    import csv
+    import json
+
+    from tools.accept_scs_p6 import ROOT, merge
+
+    report = json.loads((ROOT / "p6_acceptance.json").read_bytes())
+    with (ROOT / "p6_runs.csv").open(encoding="utf-8-sig", newline="") as src:
+        rows = list(csv.DictReader(src))
+    runs = accepted_runs()
+    assert report["accepted"] and len(rows) == 72
+    assert [{k: str(v) for k, v in r.items()} for r in merge(report, rows, runs)] == rows
+    with pytest.raises(ValueError, match="coverage"):
+        merge(dict(report, missing=[rows[0]["run"]]), rows, runs)
+    job = report["jobs"][rows[0]["run"]]
+    job["native"]["samples_ms"][0] = float("nan")
+    with pytest.raises(ValueError, match="native"):
+        merge(report, rows, runs)
+    job["checkpoint_sha256"] = "wrong"
+    with pytest.raises(ValueError, match="Checkpoint"):
+        merge(report, rows, runs)
+
+
+def test_p6_rejects_wrong_archive_digest(tmp_path):
+    from tools.accept_scs_p6 import read_return
+
+    (tmp_path / "p6_return.tar.gz").write_bytes(b"changed")
+    (tmp_path / "p6_return.tar.gz.sha256").write_text("bad  p6_return.tar.gz")
+    with pytest.raises(ValueError, match="checksum"):
+        read_return(tmp_path)

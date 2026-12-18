@@ -1,6 +1,12 @@
 # CausalQ-DG
 
-## CausalQ-SCS — paired Anchor CQE confirmation complete
+## CausalQ-SCS — GTA5 to Cityscapes complete
+
+All 72 locked checkpoints were [profiled on AutoDL](docs/causalq_scs/p6_acceptance.json).
+Across three paired seeds, A4 averages 69.00% and 70.98% Cityscapes mIoU
+on DINOv2-L and DINOv3-L. Relative to A0, mean native GTA5 sliding-window
+latency increased by 8.41 ms and 4.35 ms respectively. The study used
+Cityscapes as its only locked target. Additional domains remain optional.
 
 See the [P6 report](docs/causalq_scs/p6_results.md) and [72-run table](docs/causalq_scs/p6_runs.csv). All 72 runs completed 40k updates each. The [paired CQE results](docs/causalq_scs/ablation_cqe_confirmation_acceptance.json)
 cover both backbones and seeds 0–2. CQE minus A4 on Cityscapes is −0.13 pp
