@@ -2,7 +2,7 @@
 
 ## CausalQ-SCS — paired Anchor CQE confirmation complete
 
-All 72 runs completed 40k updates each. The [paired CQE results](docs/causalq_scs/ablation_cqe_confirmation_acceptance.json)
+See the [P6 report](docs/causalq_scs/p6_results.md) and [72-run table](docs/causalq_scs/p6_runs.csv). All 72 runs completed 40k updates each. The [paired CQE results](docs/causalq_scs/ablation_cqe_confirmation_acceptance.json)
 cover both backbones and seeds 0–2. CQE minus A4 on Cityscapes is −0.13 pp
 on DINOv2-L (95% paired t interval −2.08 to +1.82) and −1.14 pp on DINOv3-L
 (−1.78 to −0.50). The raw Anchor effect variance and RMS increase even
