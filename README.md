@@ -1,6 +1,12 @@
 # CausalQ-DG
 
-## CausalQ-SCS — Anchor CQE seed 0 accepted, confirmation released
+## CausalQ-SCS — paired Anchor CQE confirmation complete
+
+All 72 runs completed 40k updates each. The [paired CQE results](docs/causalq_scs/ablation_cqe_confirmation_acceptance.json)
+cover both backbones and seeds 0–2. CQE minus A4 on Cityscapes is −0.13 pp
+on DINOv2-L (95% paired t interval −2.08 to +1.82) and −1.14 pp on DINOv3-L
+(−1.78 to −0.50). The raw Anchor effect variance and RMS increase even
+as normalized variance falls. A4 remains the prespecified main method.
 
 The eight seed-0 capacity jobs completed 320,000 updates and all selected the
 40k checkpoint on the GTA5 holdout. Cityscapes val500 peaks at 69.34% for

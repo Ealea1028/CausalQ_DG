@@ -32,6 +32,13 @@ seeds 0, 1 and 2. Use each run's GTA5-selected checkpoint for Cityscapes
 and the 16-image mechanism comparison. Report absolute and normalized
 Anchor-effect variance together with effect RMS and paired task deltas.
 
+The [accepted confirmation](causalq_scs/ablation_cqe_confirmation_acceptance.json)
+uses paired differences in seed order 0, 1, 2 and a two-sided Student t
+interval with two degrees of freedom. GTA5 chose 30k for DINOv3 seed 0
+and DINOv2 seed 1, and 40k for the other four CQE runs. The effect
+statistics come from the same first 16 GTA5 images as the A4 interventions.
+The 128-image memory statistics describe the hidden representation separately.
+
 ## CausalQ-SCS Stage 4 source-only mechanism diagnostics
 
 Run the six original GTA5-locked A4 checkpoints across seeds 0, 1 and 2,
