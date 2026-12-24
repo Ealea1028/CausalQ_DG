@@ -1,10 +1,9 @@
-"""Complete T0/T1 on the remaining 112 GTA5 images and time T2/T3 on the first 16."""
+"""Complete T2/T3 on 112 GTA5 holdout images and select T4 actions on training data."""
 
 import argparse
 import sys
 import time
 from pathlib import Path
-from statistics import mean
 
 import numpy as np
 import torch
@@ -16,6 +15,7 @@ from causalq.runtime.identity import file_sha, tree_digest, write_json
 from causalq.runtime.input_stream import input_seed
 from causalq.runtime.scs_diagnostics import semantic_scores
 from causalq.runtime.v1224_context import read_context
+from causalq.runtime.v1224_fixed import calibrate, calibration_ids
 from causalq.runtime.v1224_slots import capture_memory, slot_effects
 from tools.evaluate_scs_mechanisms import EVIDENCE, evaluation_runtime, locked_a4_pins
 from tools.evaluate_scs_selected import SOURCE_IDS, crop_and_views
@@ -205,14 +205,25 @@ def run(args):
     for root, expected in ((PROJECT_ROOT, args.expected_sha), (args.rein_root, REIN_SHA)):
         if git(root, "rev-parse", "HEAD") != expected or git(root, "status", "--porcelain", "--untracked-files=no"):
             raise ValueError(f"Git identity differs at {root}")
-    config = PROJECT_ROOT / "configs/v1224/p01_128.json"
-    release = read_json(config)
+    config = PROJECT_ROOT / "configs/v1224/p01_final.json"
+    final = read_json(config)
+    extension = read_json(PROJECT_ROOT / "docs/causalq_v1224/p01_extension_acceptance.json")
+    release_file = config.with_name("p01_128.json")
+    if (not extension["accepted"] or extension["archive_sha256"] != final["extension_archive_sha256"]
+            or extension["protocol"]["git_sha"] != final["extension_sha"]
+            or file_sha(release_file) != final["extension_config_sha256"]
+            or extension["counts"] != {"t2": 96, "t3": 96, "t0_t1": 672}
+            or final["t2_t3_indices"] != [16, 128] or final["intervention_layers"] != [20, 24]
+            or final["manifest_sha256"] != file_sha(SOURCE_IDS)):
+        raise ValueError("Expected accepted extension and disjoint final P01 recipe")
+    release = read_json(release_file)
     recipe_file = config.with_name("p01_16.json")
     if file_sha(recipe_file) != release["replication_recipe_sha256"]:
         raise ValueError("Replication recipe differs")
     recipe = read_json(recipe_file)
     previous = read_json(PROJECT_ROOT / "docs/causalq_v1224/p01_16_acceptance.json")
-    ids = batch_ids(release, recipe, previous)
+    all_ids = batch_ids(release, recipe, previous)
+    ids = all_ids[16:]
     evidence = {}
     for key in EVIDENCE:
         path = PROJECT_ROOT / f"docs/causalq_scs/{key}.json"
@@ -227,18 +238,22 @@ def run(args):
         raise ValueError("P01 source manifest or checkpoint set differs")
     train, val = build_source_datasets(args.gta_root, None, None)
     index = {pair.sample_id: i for i, pair in enumerate(val.pairs)}
-    if not set(ids).issubset(index):
+    train_index = {pair.sample_id: i for i, pair in enumerate(train.pairs)}
+    fixed_ids = calibration_ids(train_index, index, final["t4"])
+    if not set(all_ids).issubset(index) or all_ids != extension["protocol"]["sample_ids"]:
         raise ValueError("Missing GTA5 diagnostic images")
     style = StyleInterventionBank()
     protocol = dict(git_sha=args.expected_sha, rein_sha=REIN_SHA, runtime=runtime, python=sys.version,
                     cudnn=torch.backends.cudnn.version(), interpreter=sys.executable,
                     gpu=torch.cuda.get_device_name(), config_sha256=file_sha(config), sample_ids=ids,
+                    calibration_ids_sha256=final["t4"]["ids_sha256"], extension_archive=extension["archive_sha256"],
                     manifest_sha256=file_sha(SOURCE_IDS), formal_optimizer_updates=0, target_data_accessed=False)
+    if (args.output / "protocol.json").exists() and read_json(args.output / "protocol.json") != protocol:
+        raise ValueError("Previous launch identity differs")
     write_json(args.output / "protocol.json", protocol)
     records = {}
-    agreements = {name: [] for name in backbones}
-    timings = {"t2": [], "t3": [], "t0_t1": []}
-    missing_context = {}
+    policies = {}
+    timings = {"t2": [], "t3": []}
     for job, pin in pins.items():
         picked = pin["selected"]
         if picked["sha256"] != recipe["jobs"][job]["checkpoint"]:
@@ -247,7 +262,13 @@ def run(args):
         before = tree_digest(model.state_dict())
         if before != previous["weights"][job]["model_sha256"]:
             raise ValueError(f"Loaded model differs from replication: {job}")
-        for position, sid in enumerate(ids):
+        calibration = args.output / job / "t4"
+        fixed_identity = dict(job=job, weights=before, checkpoint=picked["sha256"],
+                              git_sha=args.expected_sha, config_sha256=protocol["config_sha256"])
+        policies[job] = calibrate(model, train, train_index, fixed_ids, calibration, fixed_identity)
+        for path in calibration.glob("calibration_*.json"):
+            records[path.relative_to(args.output).as_posix()] = file_sha(path)
+        for sid in ids:
             data = paired_views(val[index[sid]], train, style)
             path = args.output / job / f"{sid}.json"
             identity = dict(protocol=protocol, job=job, id=sid, weights=before, checkpoint=picked["sha256"],
@@ -262,28 +283,16 @@ def run(args):
             else:
                 torch.cuda.reset_peak_memory_stats()
                 start = time.perf_counter()
-                if position < 16:
-                    row = pilot(model, data, sid)
-                else:
-                    row = diagnose(model, data, recipe, historical=None)
+                row = pilot(model, data, sid)
                 torch.cuda.synchronize()
-                peak = torch.cuda.max_memory_allocated()
-                if position < 16:
-                    peak = max(peak, row["t2"]["peak_bytes"])
+                peak = max(row["t3"]["peak_bytes"], row["t2"]["peak_bytes"])
                 row.update(identity=identity, seconds=time.perf_counter()-start, peak_bytes=peak)
                 write_json(path, row)
                 temporary = checksum.with_suffix(".partial")
                 temporary.write_text(file_sha(path) + "\n")
                 temporary.replace(checksum)
-            if position < 16:
-                for name in ("t2", "t3"):
-                    timings[name].append(row[name]["seconds"])
-            else:
-                if "context_missing" in row["trace"]:
-                    missing_context[sid] = row["trace"]["context_missing"]
-                agreements[pin["identity"]["backbone"]].extend(
-                    view["fp32_reference"]["argmax_agreement"] for view in row["t1"].values())
-                timings["t0_t1"].append(row["seconds"])
+            for name in ("t2", "t3"):
+                timings[name].append(row[name]["seconds"])
             records[f"{job}/{sid}.json"] = file_sha(path)
             print(f"{job} {sid} completed", flush=True)
         after = tree_digest(model.state_dict())
@@ -292,15 +301,14 @@ def run(args):
         write_json(args.output / job / "weights.json", dict(before=before, after=after))
         del model
         torch.cuda.empty_cache()
-    agreement = {name: mean(values) for name, values in agreements.items()}
     counts = {key: len(values) for key, values in timings.items()}
-    ok = counts == {"t2": 96, "t3": 96, "t0_t1": 672} and min(agreement.values()) >= recipe["bf16_mean_agreement_min"]
+    counts["t4"] = sum(p["used"] + p["empty"] for p in policies.values())
+    ok = counts == {"t2": 672, "t3": 672, "t4": 3072} and len(records) == 864
     write_json(args.output / "report.json", dict(ok=ok, records=records, protocol=protocol,
-                                               missing_context=missing_context,
                                                counts=counts, seconds={k: sum(v) for k, v in timings.items()},
-                                               agreement=agreement))
+                                               fixed_policies=policies))
     if not ok:
-        raise ValueError("Review P01 coverage or precision differences in report.json")
+        raise ValueError("Review final P01 coverage in report.json")
 
 
 if __name__ == "__main__":

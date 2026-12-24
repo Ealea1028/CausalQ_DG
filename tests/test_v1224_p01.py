@@ -93,6 +93,8 @@ def test_t2_t3_replay_with_native_taps_and_partial_labels():
     from causalq.models.scs_segmentor import SCSMask2Former
     from causalq.runtime.v1224_context import read_context
     from causalq.runtime.v1224_slots import capture_memory, slot_effects
+    from causalq.runtime.v1224_fixed import action_losses
+    from causalq.runtime.scs_diagnostics import semantic_scores
 
     class Head(torch.nn.Module):
         def predict(self, inputs, meta, options):
@@ -112,6 +114,11 @@ def test_t2_t3_replay_with_native_taps_and_partial_labels():
     label[0] = 255
     prefixes = {}
     full, memory = capture_memory(model, image, capture_prefix=lambda p: prefixes.update({p.layer: p}))
+    losses = action_losses(model, image, label)
+    for action in ("off", "00", "11"):
+        direct = semantic_scores(model, image, actions={20: action})
+        expected = torch.nn.functional.cross_entropy(direct, label[None], ignore_index=255)
+        assert losses[action] == pytest.approx(float(expected), abs=1e-6)
     context = read_context(model, image, label, "sample", prefixes, full)
     assert context["skipped"]["missing_class"] == 17
     assert len(context["classes"][1]["layers"][20]) == 6

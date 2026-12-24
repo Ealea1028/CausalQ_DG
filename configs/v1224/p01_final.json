@@ -1,0 +1,32 @@
+{
+  "stage": "P01",
+  "extension_sha": "69cfbdd15afc13f4eb19f3fcd7ccac04bb135877",
+  "extension_archive_sha256": "f221b8979b01ae72edce86ec9c72ab64d5c130aaa42b4f8d1d559dd93ab86115",
+  "extension_config_sha256": "af30d455550157f90919ba18cb657c137759e58d908b910d2c0ef3640256361a",
+  "manifest_sha256": "cd463ce271078cd330ba1791de6551985006cee5dfcf64f347e935adb2302d60",
+  "t2_t3_indices": [
+    16,
+    128
+  ],
+  "intervention_layers": [
+    20,
+    24
+  ],
+  "t4": {
+    "layer": 20,
+    "actions": [
+      "off",
+      "00",
+      "11"
+    ],
+    "ordered_train_slice": [
+      2048,
+      2560
+    ],
+    "ids_sha256": "6175a7d0b3b1df729afb991cfe06eeb73028ee222d32130bb936e7cc3e62c4c7",
+    "criterion": "mean_reference_pixel_ce_per_image",
+    "crop": 512
+  },
+  "formal_optimizer_updates": 0,
+  "target_data_accessed": false
+}
