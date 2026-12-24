@@ -1,0 +1,22 @@
+{
+  "stage": "P01",
+  "replication_sha": "f1127ad2157eebe673ea49085ad37b74a7a47872",
+  "replication_archive_sha256": "840ccbc7fea4dee11e30ed4fb417ffd05bdf709cb4cbebe04b6bbf979e9cf467",
+  "replication_recipe_sha256": "1ea61117f43899e8de95590a2bbf8490a230cff1f5fcb92ce98739426a07b0bd",
+  "manifest_sha256": "cd463ce271078cd330ba1791de6551985006cee5dfcf64f347e935adb2302d60",
+  "t0_t1_indices": [
+    16,
+    128
+  ],
+  "t2_t3_indices": [
+    0,
+    16
+  ],
+  "intervention_layers": [
+    20,
+    24
+  ],
+  "source": "gta5_holdout",
+  "formal_optimizer_updates": 0,
+  "target_data_accessed": false
+}

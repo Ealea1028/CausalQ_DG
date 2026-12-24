@@ -33,15 +33,26 @@ def slot_effects(model, image, label, views, prefixes, full, reference):
     for name in ("P", "F"):
         _, donors[name] = capture_memory(model, views[name][0].to(image.device))
     label = label.to(image.device)
-    present = sorted(int(k) for k in label.unique() if k != 255)
-    correct = full[0].argmax(0) == label
+    present = sorted(k for k in label.unique().tolist() if k != 255)
+    # A distinct Value tensor selects separate K/V projections in MultiheadAttention.
+    # Use the same kernels for controls and interventions, including self exchange.
+    controls = {}
+    drift = {}
+    for layer in (20, 24):
+        control = semantic_scores(model, image, resume_prefix=prefixes[layer],
+                                  value_transforms={layer: torch.clone})
+        drift[layer] = dict(max_abs=float((control - full).abs().max()),
+                            agreement=float((control.argmax(1) == full.argmax(1)).float().mean()))
+        controls[layer] = control
     results = {}
     for i, cls in enumerate(present):
         other = present[(i + 1) % len(present)] if len(present) > 1 else (cls + 1) % 19
         area = label == cls
-        masks = {"correct": area & correct, "wrong": area & ~correct}
         row = dict(pixels=int(area.sum()), other_class=other, layers={})
         for layer in (20, 24):
+            control = controls[layer]
+            correct = control[0].argmax(0) == label
+            masks = {"correct": area & correct, "wrong": area & ~correct}
             effects = {}
             for name in ("self", "P", "F", "other", "zero"):
                 donor = None if name == "zero" else donors.get(name, reference)[layer]
@@ -53,8 +64,8 @@ def slot_effects(model, image, label, views, prefixes, full, reference):
                 scores = semantic_scores(model, image, resume_prefix=prefixes[layer],
                                          value_transforms={layer: exchange})
                 if name == "self":
-                    torch.testing.assert_close(scores, full, atol=1e-6, rtol=1e-5)
-                diff = scores[0].float() - full[0].float()
+                    torch.testing.assert_close(scores, control, atol=0, rtol=0)
+                diff = scores[0].float() - control[0].float()
                 own = diff[cls]
                 rest = (diff.abs().sum(0) - own.abs()) / 18
                 effects[name] = {group: dict(pixels=int(mask.sum()), own_mean=float(own[mask].mean()),
@@ -62,4 +73,4 @@ def slot_effects(model, image, label, views, prefixes, full, reference):
                                  for group, mask in masks.items() if mask.any()}
             row["layers"][layer] = effects
         results[cls] = row
-    return results
+    return dict(classes=results, control_vs_full=drift)

@@ -36,5 +36,5 @@ trap package EXIT
   test -x "$py" || { echo "Missing SCS interpreter: $py"; exit 1; }
   "$py" -VV
 } > "$out/environment.txt" 2>&1
-cp configs/v1224/p01_16.json "$out/recipe.json"
+cp configs/v1224/p01_128.json "$out/recipe.json"
 "$py" -u -m tools.run_v1224_p01 --expected-sha "$sha" --rein-root "$rein" --gta-root "$gta" --output "$out" 2>&1 | tee -a "$out/run.log"

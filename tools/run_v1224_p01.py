@@ -1,4 +1,4 @@
-"""P01 source-only T0/T1 replication on 16 historical GTA5 images."""
+"""Complete T0/T1 on the remaining 112 GTA5 images and time T2/T3 on the first 16."""
 
 import argparse
 import sys
@@ -15,6 +15,8 @@ from causalq.interventions.style import StyleInterventionBank
 from causalq.runtime.identity import file_sha, tree_digest, write_json
 from causalq.runtime.input_stream import input_seed
 from causalq.runtime.scs_diagnostics import semantic_scores
+from causalq.runtime.v1224_context import read_context
+from causalq.runtime.v1224_slots import capture_memory, slot_effects
 from tools.evaluate_scs_mechanisms import EVIDENCE, evaluation_runtime, locked_a4_pins
 from tools.evaluate_scs_selected import SOURCE_IDS, crop_and_views
 from tools.evaluate_scs_source import make_models
@@ -63,24 +65,30 @@ def paired_views(sample, train, style):
     raw = torch.fft.ifft2(mixed * (spectrum / amplitude.clamp_min(1e-8))).real
     fourier = style._normalize(raw, ref.dtype)
     y, x, bottom, right = trace["box"]
-    # A deterministic horizontal displacement gives 75% overlap on native GTA5.
+    trace.update(photo_seed=seed("P") % 2**32, donor=donor["id"], donor_box=[dy, dx, dy+512, dx+512],
+                 donor_sha256=file_sha(train.pairs[index].image),
+                 strength=strength, clipped=float(((raw < 0) | (raw > 1)).float().mean()),
+                 fourier_rgb_mae=float((raw.clamp(0, 1) - style._unit(ref)).abs().mean()),
+                 flip=False)
+    views = dict(reference=(ref, {"full": label}), P=(photo, {"full": label}), F=(fourier, {"full": label}))
+    # Fixed horizontal displacement on the native GTA5 canvas. Never count a substitute as C.
     offset = 128 if right + 128 <= sample["label"].shape[1] else -128
     if x + offset < 0:
-        raise ValueError("No valid 75% horizontal overlap for the locked diagnostic image")
+        trace["context_missing"] = "no_horizontal_128px_shift"
+        return history, label, views, trace
     shifted = sample["image"][None, :, y:bottom, x+offset:right+offset]
     shifted_gt = sample["label"][y:bottom, x+offset:right+offset]
     ref_gt, crop_gt = torch.full_like(label, 255), torch.full_like(label, 255)
     a, b = (slice(128, None), slice(None, -128)) if offset > 0 else (slice(None, -128), slice(128, None))
     if not torch.equal(label[:, a], shifted_gt[:, b]):
         raise ValueError("Crop label alignment differs")
+    if not label[:, a].ne(255).any():
+        trace["context_missing"] = "no_supervised_overlap"
+        return history, label, views, trace
     ref_gt[:, a], crop_gt[:, b] = label[:, a], shifted_gt[:, b]
-    trace.update(photo_seed=seed("P") % 2**32, donor=donor["id"], donor_box=[dy, dx, dy+512, dx+512],
-                 donor_sha256=file_sha(train.pairs[index].image),
-                 strength=strength, clipped=float(((raw < 0) | (raw > 1)).float().mean()),
-                 fourier_rgb_mae=float((raw.clamp(0, 1) - style._unit(ref)).abs().mean()),
-                 context_box=[y, x+offset, bottom, right+offset], flip=False)
-    views = dict(reference=(ref, {"full": label, "overlap": ref_gt}), P=(photo, {"full": label}),
-                 F=(fourier, {"full": label}), C=(shifted, {"overlap": crop_gt}))
+    trace["context_box"] = [y, x+offset, bottom, right+offset]
+    views["reference"][1]["overlap"] = ref_gt
+    views["C"] = shifted, {"overlap": crop_gt}
     return history, label, views, trace
 
 
@@ -115,9 +123,10 @@ def diagnose(model, data, recipe, historical):
     for layer in recipe["layers"]:
         disabled = semantic_scores(model, history, disabled_layers=(layer,))
         delta = per_view(disabled) - baseline
-        expected = delta.new_tensor(historical[str(layer)])
-        t0[layer] = dict(off_minus_full=delta.tolist(), historical=expected.tolist(),
-                         max_historical_error=float((delta - expected).abs().max()))
+        t0[layer] = dict(off_minus_full=delta.tolist())
+        if historical is not None:
+            expected = delta.new_tensor(historical[str(layer)])
+            t0[layer].update(historical=expected.tolist(), max_historical_error=float((delta - expected).abs().max()))
     t1 = {}
     for name, (image, regions) in views.items():
         image = image.cuda()
@@ -156,15 +165,54 @@ def release_ids(recipe, smoke):
     return ids
 
 
+def batch_ids(config, recipe, previous):
+    ids = SOURCE_IDS.read_text().splitlines()
+    if (not previous["accepted"] or previous["protocol"]["git_sha"] != config["replication_sha"]
+            or previous["archive_sha256"] != config["replication_archive_sha256"]
+            or config["replication_recipe_sha256"] != previous["protocol"]["config_sha256"]
+            or config["manifest_sha256"] != recipe["manifest_sha256"]
+            or config["t0_t1_indices"] != [16, 128] or config["t2_t3_indices"] != [0, 16]
+            or config["intervention_layers"] != [20, 24] or len(set(ids)) != len(ids) or len(ids) != 128
+            or ids[:16] != previous["protocol"]["sample_ids"] or ids[:16] != recipe["sample_ids"]
+            or set(previous["records"]) != {f"{job}/{sid}.json" for job in recipe["jobs"] for sid in ids[:16]}):
+        raise ValueError("Expected complete 16-image acceptance and disjoint P01 batches")
+    return ids
+
+
+def measure_call(fn, *args):
+    torch.cuda.synchronize()
+    torch.cuda.reset_peak_memory_stats()
+    start = time.perf_counter()
+    result = fn(*args)
+    torch.cuda.synchronize()
+    return dict(result=result, seconds=time.perf_counter() - start,
+                peak_bytes=torch.cuda.max_memory_allocated(), reserved_bytes=torch.cuda.max_memory_reserved())
+
+
+def pilot(model, data, sid):
+    _, label, views, trace = data
+    image = views["reference"][0].cuda()
+    prefixes = {}
+    full, memory = capture_memory(model, image, capture_prefix=lambda p: prefixes.update({p.layer: p}))
+    args = (model, image, label)
+    t2 = measure_call(read_context, *args, sid, prefixes, full)
+    t3 = measure_call(slot_effects, *args, views, prefixes, full, memory)
+    return dict(trace=trace, t2=t2, t3=t3)
+
+
 @torch.no_grad()
 def run(args):
     for root, expected in ((PROJECT_ROOT, args.expected_sha), (args.rein_root, REIN_SHA)):
         if git(root, "rev-parse", "HEAD") != expected or git(root, "status", "--porcelain", "--untracked-files=no"):
             raise ValueError(f"Git identity differs at {root}")
-    config = PROJECT_ROOT / "configs/v1224/p01_16.json"
-    recipe = read_json(config)
-    smoke = read_json(PROJECT_ROOT / "docs/causalq_v1224/p01_smoke_acceptance.json")
-    ids = release_ids(recipe, smoke)
+    config = PROJECT_ROOT / "configs/v1224/p01_128.json"
+    release = read_json(config)
+    recipe_file = config.with_name("p01_16.json")
+    if file_sha(recipe_file) != release["replication_recipe_sha256"]:
+        raise ValueError("Replication recipe differs")
+    recipe = read_json(recipe_file)
+    previous = read_json(PROJECT_ROOT / "docs/causalq_v1224/p01_16_acceptance.json")
+    ids = batch_ids(release, recipe, previous)
     evidence = {}
     for key in EVIDENCE:
         path = PROJECT_ROOT / f"docs/causalq_scs/{key}.json"
@@ -179,7 +227,9 @@ def run(args):
         raise ValueError("P01 source manifest or checkpoint set differs")
     train, val = build_source_datasets(args.gta_root, None, None)
     index = {pair.sample_id: i for i, pair in enumerate(val.pairs)}
-    samples = {sid: paired_views(val[index[sid]], train, StyleInterventionBank()) for sid in ids}
+    if not set(ids).issubset(index):
+        raise ValueError("Missing GTA5 diagnostic images")
+    style = StyleInterventionBank()
     protocol = dict(git_sha=args.expected_sha, rein_sha=REIN_SHA, runtime=runtime, python=sys.version,
                     cudnn=torch.backends.cudnn.version(), interpreter=sys.executable,
                     gpu=torch.cuda.get_device_name(), config_sha256=file_sha(config), sample_ids=ids,
@@ -187,16 +237,18 @@ def run(args):
     write_json(args.output / "protocol.json", protocol)
     records = {}
     agreements = {name: [] for name in backbones}
-    errors = []
+    timings = {"t2": [], "t3": [], "t0_t1": []}
+    missing_context = {}
     for job, pin in pins.items():
         picked = pin["selected"]
         if picked["sha256"] != recipe["jobs"][job]["checkpoint"]:
             raise ValueError(f"Checkpoint differs for {job}")
         model, = make_models(pin["identity"], [(picked["step"], Path(picked["checkpoint"]))], args.rein_root)
         before = tree_digest(model.state_dict())
-        if before != smoke["weights"][job]["model_sha256"]:
-            raise ValueError(f"Loaded model differs from smoke: {job}")
-        for sid, data in samples.items():
+        if before != previous["weights"][job]["model_sha256"]:
+            raise ValueError(f"Loaded model differs from replication: {job}")
+        for position, sid in enumerate(ids):
+            data = paired_views(val[index[sid]], train, style)
             path = args.output / job / f"{sid}.json"
             identity = dict(protocol=protocol, job=job, id=sid, weights=before, checkpoint=picked["sha256"],
                             views_digest=tree_digest(data[2]), backbone_files=pin["identity"]["weight_files"],
@@ -210,14 +262,28 @@ def run(args):
             else:
                 torch.cuda.reset_peak_memory_stats()
                 start = time.perf_counter()
-                row = diagnose(model, data, recipe, recipe["jobs"][job]["historical_off_minus_full"][sid])
+                if position < 16:
+                    row = pilot(model, data, sid)
+                else:
+                    row = diagnose(model, data, recipe, historical=None)
                 torch.cuda.synchronize()
-                row.update(identity=identity, seconds=time.perf_counter()-start, peak_bytes=torch.cuda.max_memory_allocated())
+                peak = torch.cuda.max_memory_allocated()
+                if position < 16:
+                    peak = max(peak, row["t2"]["peak_bytes"])
+                row.update(identity=identity, seconds=time.perf_counter()-start, peak_bytes=peak)
                 write_json(path, row)
-                checksum.write_text(file_sha(path) + "\n")
-            agreements[pin["identity"]["backbone"]].extend(
-                view["fp32_reference"]["argmax_agreement"] for view in row["t1"].values())
-            errors.extend(result["max_historical_error"] for result in row["t0"].values())
+                temporary = checksum.with_suffix(".partial")
+                temporary.write_text(file_sha(path) + "\n")
+                temporary.replace(checksum)
+            if position < 16:
+                for name in ("t2", "t3"):
+                    timings[name].append(row[name]["seconds"])
+            else:
+                if "context_missing" in row["trace"]:
+                    missing_context[sid] = row["trace"]["context_missing"]
+                agreements[pin["identity"]["backbone"]].extend(
+                    view["fp32_reference"]["argmax_agreement"] for view in row["t1"].values())
+                timings["t0_t1"].append(row["seconds"])
             records[f"{job}/{sid}.json"] = file_sha(path)
             print(f"{job} {sid} completed", flush=True)
         after = tree_digest(model.state_dict())
@@ -227,11 +293,14 @@ def run(args):
         del model
         torch.cuda.empty_cache()
     agreement = {name: mean(values) for name, values in agreements.items()}
-    ok = max(errors) <= recipe["t0_max_abs_error"] and min(agreement.values()) >= recipe["bf16_mean_agreement_min"]
+    counts = {key: len(values) for key, values in timings.items()}
+    ok = counts == {"t2": 96, "t3": 96, "t0_t1": 672} and min(agreement.values()) >= recipe["bf16_mean_agreement_min"]
     write_json(args.output / "report.json", dict(ok=ok, records=records, protocol=protocol,
-                                               historical_max_abs=max(errors), agreement=agreement))
+                                               missing_context=missing_context,
+                                               counts=counts, seconds={k: sum(v) for k, v in timings.items()},
+                                               agreement=agreement))
     if not ok:
-        raise ValueError("Review historical replay or precision differences in report.json")
+        raise ValueError("Review P01 coverage or precision differences in report.json")
 
 
 if __name__ == "__main__":

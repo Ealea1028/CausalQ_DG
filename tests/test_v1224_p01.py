@@ -5,7 +5,7 @@ from causalq.models.dinov2_wrapper import DINOv2Backbone, DinoVisionTransformer
 from causalq.models.scs import SCSConfig
 from causalq.models.scs_segmentor import SCSBackbone
 from tools.accept_v1224_p01 import check_utility, class_counts
-from tools.run_v1224_p01 import PROJECT_ROOT, metrics, read_json, release_ids, utility
+from tools.run_v1224_p01 import PROJECT_ROOT, batch_ids, metrics, read_json, release_ids, utility
 
 
 @pytest.mark.parametrize("shape", [(64, 64), (64, 96)])
@@ -75,3 +75,53 @@ def test_local_recount_and_signed_utility_reject_corrupt_results():
     assert check_utility(actions, "full", utility(ce))["interaction"] == -1
     with pytest.raises(ValueError, match="decomposition"):
         check_utility(actions, "full", dict(utility(ce), interaction=1))
+
+
+def test_release_uses_all_six_accepted_runs_and_disjoint_batches():
+    recipe = read_json(PROJECT_ROOT / "configs/v1224/p01_16.json")
+    release = read_json(PROJECT_ROOT / "configs/v1224/p01_128.json")
+    previous = read_json(PROJECT_ROOT / "docs/causalq_v1224/p01_16_acceptance.json")
+    ids = batch_ids(release, recipe, previous)
+    assert len(ids) == 128 and not set(ids[:16]).intersection(ids[16:])
+    previous["records"].popitem()
+    with pytest.raises(ValueError, match="complete"):
+        batch_ids(release, recipe, previous)
+
+
+@torch.no_grad()
+def test_t2_t3_replay_with_native_taps_and_partial_labels():
+    from causalq.models.scs_segmentor import SCSMask2Former
+    from causalq.runtime.v1224_context import read_context
+    from causalq.runtime.v1224_slots import capture_memory, slot_effects
+
+    class Head(torch.nn.Module):
+        def predict(self, inputs, meta, options):
+            maps, _ = inputs
+            scores = torch.nn.functional.interpolate(maps[-1], size=meta[0]["img_shape"])
+            return scores[:, :19]
+
+    native = DINOv2Backbone(DinoVisionTransformer(dim=24, depth=24, heads=2, img_size=64),
+                            intermediate_indices=())
+    backbone = SCSBackbone(native, SCSConfig(24, 8, 19, 2, 2))
+    for bridge in backbone.injector.bridges.values():
+        torch.nn.init.normal_(bridge.up.weight)
+    model = SCSMask2Former(backbone, Head()).eval()
+    image = torch.randn(1, 3, 64, 64)
+    label = torch.zeros(64, 64, dtype=torch.long)
+    label[:32] = 1
+    label[0] = 255
+    prefixes = {}
+    full, memory = capture_memory(model, image, capture_prefix=lambda p: prefixes.update({p.layer: p}))
+    context = read_context(model, image, label, "sample", prefixes, full)
+    assert context["skipped"]["missing_class"] == 17
+    assert len(context["classes"][1]["layers"][20]) == 6
+    views = {"P": (image + 0.1, {}), "F": (image.flip(-1), {})}
+    comparison = slot_effects(model, image, label, views, prefixes, full, memory)
+    assert set(comparison["control_vs_full"]) == {20, 24}
+    slots = comparison["classes"]
+    for cls in (0, 1):
+        for layer in (20, 24):
+            effects = slots[cls]["layers"][layer]
+            assert set(effects) == {"P", "F", "zero", "self", "other"}
+            assert all(group["own_abs"] == 0 for group in effects["self"].values())
+            assert sum(g["pixels"] for g in effects["zero"].values()) == slots[cls]["pixels"]
