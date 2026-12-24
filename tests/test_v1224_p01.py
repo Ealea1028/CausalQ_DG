@@ -4,7 +4,8 @@ import pytest
 from causalq.models.dinov2_wrapper import DINOv2Backbone, DinoVisionTransformer
 from causalq.models.scs import SCSConfig
 from causalq.models.scs_segmentor import SCSBackbone
-from tools.run_v1224_p01 import utility
+from tools.accept_v1224_p01 import check_utility, class_counts
+from tools.run_v1224_p01 import PROJECT_ROOT, metrics, read_json, release_ids, utility
 
 
 @pytest.mark.parametrize("shape", [(64, 64), (64, 96)])
@@ -51,3 +52,26 @@ def test_independent_key_value_and_replay(shape):
 def test_signed_decomposition():
     u = utility({"off": 5, "00": 4, "10": 2, "01": 3, "11": 2})
     assert u == dict(static=1, read=2, key=2, value=1, interaction=-1)
+
+
+def test_release_links_locked_smoke_to_fixed_sixteen():
+    recipe = read_json(PROJECT_ROOT / "configs/v1224/p01_16.json")
+    smoke = read_json(PROJECT_ROOT / "docs/causalq_v1224/p01_smoke_acceptance.json")
+    assert len(release_ids(recipe, smoke)) == 16
+    with pytest.raises(ValueError, match="accepted"):
+        release_ids(recipe, dict(smoke, accepted=False))
+    recipe["sample_ids"].reverse()
+    with pytest.raises(ValueError, match="16-image"):
+        release_ids(recipe, smoke)
+
+
+def test_local_recount_and_signed_utility_reject_corrupt_results():
+    result = metrics(torch.randn(1, 19, 2, 2), torch.tensor([[1, 2], [1, 255]]))
+    assert class_counts(result, "full")[1:3] == (2, 1)
+    with pytest.raises(ValueError, match="pixel"):
+        class_counts(dict(result, valid_pixels=4), "full")
+    ce = {"off": 5, "00": 4, "10": 2, "01": 3, "11": 2}
+    actions = {key: {"full": {"ce": value}} for key, value in ce.items()}
+    assert check_utility(actions, "full", utility(ce))["interaction"] == -1
+    with pytest.raises(ValueError, match="decomposition"):
+        check_utility(actions, "full", dict(utility(ce), interaction=1))

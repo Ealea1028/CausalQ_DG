@@ -1,9 +1,10 @@
-"""P01 two-image, source-only T0/T1 replay on the six locked A4 checkpoints."""
+"""P01 source-only T0/T1 replication on 16 historical GTA5 images."""
 
 import argparse
 import sys
 import time
 from pathlib import Path
+from statistics import mean
 
 import numpy as np
 import torch
@@ -127,23 +128,32 @@ def diagnose(model, data, recipe, historical):
         fp32 = semantic_scores(model, image, backbone_amp=False)
         entry = dict(fp32_reference=score_difference(full, fp32), layers={})
         for layer in recipe["layers"]:
-            actions, replay = {}, {}
+            actions = {"11": base}
             for action in recipe["actions"]:
-                scores = semantic_scores(model, image, actions={layer: action}, resume_prefix=prefixes[layer])
                 if action == "11":
-                    torch.testing.assert_close(scores, full, rtol=1e-5, atol=1e-6)
-                    replay[action] = score_difference(scores, full)
-                    actions[action] = base
-                else:
-                    actions[action] = {k: metrics(scores, v) for k, v in regions.items()}
-                    if name == "reference":
-                        direct = semantic_scores(model, image, actions={layer: action})
-                        torch.testing.assert_close(scores, direct, rtol=1e-5, atol=1e-6)
-                        replay[action] = score_difference(scores, direct)
-            entry["layers"][layer] = dict(actions=actions, replay=replay, utility={
+                    continue
+                scores = semantic_scores(model, image, actions={layer: action}, resume_prefix=prefixes[layer])
+                actions[action] = {k: metrics(scores, v) for k, v in regions.items()}
+            entry["layers"][layer] = dict(actions=actions, utility={
                 k: utility({a: stats[k]["ce"] for a, stats in actions.items()}) for k in regions})
         t1[name] = entry
     return dict(trace=trace, t0_full_ce=baseline.tolist(), t0=t0, t1=t1)
+
+
+def release_ids(recipe, smoke):
+    ids = SOURCE_IDS.read_text().splitlines()[:16]
+    if (not smoke["accepted"] or smoke["protocol"]["git_sha"] != recipe["smoke_sha"]
+            or smoke["archive_sha256"] != recipe["smoke_archive_sha256"]
+            or smoke["protocol"]["sample_ids"] != ids[:2] or len(smoke["records"]) != 12
+            or ids != recipe["sample_ids"] or len(set(ids)) != 16
+            or recipe["layers"] != [12, 16, 20, 24] or recipe["actions"] != ["off", "00", "10", "01", "11"]
+            or recipe["t1_views"] != ["reference", "P", "F", "C"]):
+        raise ValueError("P01 requires the accepted two-image run and the 16-image release recipe")
+    for job, pin in recipe["jobs"].items():
+        if (smoke["weights"][job]["checkpoint_sha256"] != pin["checkpoint"]
+                or set(pin["historical_off_minus_full"]) != set(ids)):
+            raise ValueError(f"Unverified P01 job: {job}")
+    return ids
 
 
 @torch.no_grad()
@@ -151,8 +161,10 @@ def run(args):
     for root, expected in ((PROJECT_ROOT, args.expected_sha), (args.rein_root, REIN_SHA)):
         if git(root, "rev-parse", "HEAD") != expected or git(root, "status", "--porcelain", "--untracked-files=no"):
             raise ValueError(f"Git identity differs at {root}")
-    config = PROJECT_ROOT / "configs/v1224/p01.json"
+    config = PROJECT_ROOT / "configs/v1224/p01_16.json"
     recipe = read_json(config)
+    smoke = read_json(PROJECT_ROOT / "docs/causalq_v1224/p01_smoke_acceptance.json")
+    ids = release_ids(recipe, smoke)
     evidence = {}
     for key in EVIDENCE:
         path = PROJECT_ROOT / f"docs/causalq_scs/{key}.json"
@@ -162,8 +174,7 @@ def run(args):
     runtime = evaluation_runtime()
     backbones = read_json(PROJECT_ROOT / "configs/scs/confirmation.json")["backbones"]
     pins = locked_a4_pins(evidence, backbones, runtime)
-    ids = SOURCE_IDS.read_text().splitlines()[:2]
-    if (file_sha(SOURCE_IDS) != recipe["manifest_sha256"] or ids != recipe["sample_ids"]
+    if (file_sha(SOURCE_IDS) != recipe["manifest_sha256"]
             or set(pins) != set(recipe["jobs"]) or len(pins) != 6):
         raise ValueError("P01 source manifest or checkpoint set differs")
     train, val = build_source_datasets(args.gta_root, None, None)
@@ -175,12 +186,16 @@ def run(args):
                     manifest_sha256=file_sha(SOURCE_IDS), formal_optimizer_updates=0, target_data_accessed=False)
     write_json(args.output / "protocol.json", protocol)
     records = {}
+    agreements = {name: [] for name in backbones}
+    errors = []
     for job, pin in pins.items():
         picked = pin["selected"]
         if picked["sha256"] != recipe["jobs"][job]["checkpoint"]:
             raise ValueError(f"Checkpoint differs for {job}")
         model, = make_models(pin["identity"], [(picked["step"], Path(picked["checkpoint"]))], args.rein_root)
         before = tree_digest(model.state_dict())
+        if before != smoke["weights"][job]["model_sha256"]:
+            raise ValueError(f"Loaded model differs from smoke: {job}")
         for sid, data in samples.items():
             path = args.output / job / f"{sid}.json"
             identity = dict(protocol=protocol, job=job, id=sid, weights=before, checkpoint=picked["sha256"],
@@ -189,7 +204,8 @@ def run(args):
                                 kind: file_sha(getattr(val.pairs[index[sid]], kind)) for kind in ("image", "label")})
             checksum = path.with_suffix(".sha256")
             if path.exists() and checksum.exists():
-                if file_sha(path) != checksum.read_text().strip() or read_json(path)["identity"] != identity:
+                row = read_json(path)
+                if file_sha(path) != checksum.read_text().strip() or row["identity"] != identity:
                     raise ValueError(f"Resume identity differs at {path}")
             else:
                 torch.cuda.reset_peak_memory_stats()
@@ -199,6 +215,9 @@ def run(args):
                 row.update(identity=identity, seconds=time.perf_counter()-start, peak_bytes=torch.cuda.max_memory_allocated())
                 write_json(path, row)
                 checksum.write_text(file_sha(path) + "\n")
+            agreements[pin["identity"]["backbone"]].extend(
+                view["fp32_reference"]["argmax_agreement"] for view in row["t1"].values())
+            errors.extend(result["max_historical_error"] for result in row["t0"].values())
             records[f"{job}/{sid}.json"] = file_sha(path)
             print(f"{job} {sid} completed", flush=True)
         after = tree_digest(model.state_dict())
@@ -207,7 +226,12 @@ def run(args):
         write_json(args.output / job / "weights.json", dict(before=before, after=after))
         del model
         torch.cuda.empty_cache()
-    write_json(args.output / "report.json", dict(ok=True, records=records, protocol=protocol))
+    agreement = {name: mean(values) for name, values in agreements.items()}
+    ok = max(errors) <= recipe["t0_max_abs_error"] and min(agreement.values()) >= recipe["bf16_mean_agreement_min"]
+    write_json(args.output / "report.json", dict(ok=ok, records=records, protocol=protocol,
+                                               historical_max_abs=max(errors), agreement=agreement))
+    if not ok:
+        raise ValueError("Review historical replay or precision differences in report.json")
 
 
 if __name__ == "__main__":
