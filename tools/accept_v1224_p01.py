@@ -79,12 +79,16 @@ def audit_row(row, historical, smoke, totals):
             "Missing T0/T1 coverage")
     for layer, result in row["t0"].items():
         delta = result["off_minus_full"]
-        require(len(delta) == 5 and result["historical"] == historical[layer], "Wrong T0 reference")
+        require(len(delta) == 5 and all(math.isfinite(x) for x in delta), "Invalid T0 delta")
+        totals[f"off_{layer}"].append(mean(delta))
+        if historical is None:
+            require(set(result) == {"off_minus_full"}, "Unregistered T0 reference")
+            continue
+        require(result["historical"] == historical[layer], "Wrong T0 reference")
         errors = [abs(x - y) for x, y in zip(delta, historical[layer], strict=True)]
         require(max(errors) == result["max_historical_error"] and all(e <= 1e-6 for e in errors),
                 "Historical replay outside tolerance")
         totals["t0_errors"].extend(errors)
-        totals[f"off_{layer}"].append(mean(delta))
     areas = {}
     for name, view in row["t1"].items():
         require(view["layers"].keys() == layers, "Missing T1 layer")
