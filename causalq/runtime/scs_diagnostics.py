@@ -64,8 +64,8 @@ def query_slot_cosine(bank):
     return F.cosine_similarity(bank[..., left, :], bank[..., right, :], dim=-1).mean(dim=-1)
 
 
-def semantic_scores(model, views, *, observe=None, patch_valid=None, **intervention):
-    with torch.autocast(views.device.type, dtype=torch.bfloat16, enabled=views.is_cuda):
+def semantic_scores(model, views, *, observe=None, patch_valid=None, backbone_amp=True, **intervention):
+    with torch.autocast(views.device.type, dtype=torch.bfloat16, enabled=views.is_cuda and backbone_amp):
         feature, _ = model.backbone(views, observe=observe, patch_valid=patch_valid, **intervention)
     size = tuple(views.shape[-2:])
     meta = [{"img_shape": size, "pad_shape": size} for _ in views]

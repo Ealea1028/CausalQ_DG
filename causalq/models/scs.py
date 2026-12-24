@@ -107,7 +107,7 @@ class SCSInjector(nn.Module):
 
     def forward(
         self, layer: int, patches: Tensor, *, patch_valid: Tensor | None = None,
-        return_aux: bool = False, observe=None, value_transform=None,
+        return_aux: bool = False, observe=None, value_transform=None, action="11",
     ) -> tuple[Tensor, Tensor | None]:
         if patches.ndim != 3 or patches.shape[-1] != self.config.backbone_dim or not patches.shape[1]:
             raise ValueError("Expected a nonempty [B, N, D] spatial patch sequence")
@@ -117,6 +117,10 @@ class SCSInjector(nn.Module):
         ):
             raise ValueError("Expected a boolean patch mask on the patch device with a valid token per image")
 
+        if action not in ("off", "00", "10", "01", "11"):
+            raise ValueError(f"Unknown SCS Write action: {action}")
+        if action == "off":
+            return patches, None
         bridge = self.bridges[str(layer)]
         latent = bridge.latent_norm(bridge.down(bridge.input_norm(patches)))
         bank = self.query_bank
@@ -128,17 +132,21 @@ class SCSInjector(nn.Module):
             read = read[str(layer)] if read is not None else None
             write = write[str(layer)]
         memory_input = query
-        if read is not None:
+        if read is not None and action != "00":
             retrieved, _ = read(self.query_norm(query), latent, latent,
                                 key_padding_mask=None if patch_valid is None else ~patch_valid,
                                 need_weights=False)
             memory_input = query + retrieved
         memory = self.memory_norm(memory_input)
-        values = memory if value_transform is None else value_transform(memory)
-        write_output, _ = write(latent, memory, values, need_weights=False)
+        static = self.memory_norm(query) if action in ("10", "01") else memory
+        keys = memory if action[0] == "1" else static
+        values = memory if action[1] == "1" else static
+        if value_transform is not None:
+            values = value_transform(values)
+        write_output, _ = write(latent, keys, values, need_weights=False)
         if observe is not None:
             with torch.no_grad():
-                _, weights = write(latent, memory, memory, need_weights=True, average_attn_weights=False)
+                _, weights = write(latent, keys, values, need_weights=True, average_attn_weights=False)
                 scores = self._aux_affinities(latent, memory).softmax(dim=-1)
                 weights = weights.float().mean(dim=1)
                 weights = weights / weights.sum(dim=-1, keepdim=True)

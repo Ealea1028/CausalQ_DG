@@ -1,6 +1,7 @@
 """Frozen DINO with REIN feature taps and an optional SCS injector."""
 
 from pathlib import Path
+from dataclasses import dataclass
 
 import torch
 from torch import Tensor, nn
@@ -15,6 +16,14 @@ from .scs_vpt import SelectedVPT
 
 
 REIN_TAPS = (8, 12, 16, 24)
+
+
+@dataclass(frozen=True)
+class WritePrefix:
+    layer: int
+    tokens: Tensor
+    taps: tuple[Tensor, ...]
+    block_kwargs: dict
 
 
 def _patch_map(patches: Tensor, grid: tuple[int, int]) -> Tensor:
@@ -59,6 +68,7 @@ class SCSBackbone(nn.Module):
     def forward(
         self, images: Tensor, *, return_aux: bool = False, patch_valid: Tensor | None = None,
         inject: bool = True, disabled_layers=(), observe=None, value_transforms=None,
+        actions=None, capture_prefix=None, resume_prefix: WritePrefix | None = None,
     ) -> tuple[DINOv3Features, Tensor | tuple[Tensor, ...] | None]:
         if images.ndim != 4 or images.shape[1] != 3:
             raise ValueError("Expected [B, 3, H, W] RGB images")
@@ -68,14 +78,18 @@ class SCSBackbone(nn.Module):
             raise ValueError("Expected a nonempty grid aligned to the backbone patch size")
         grid = (h // ph, w // pw)
         model = self.backbone.model
-        if self.is_dino2:
-            layers = model.blocks
+        layers = model.blocks if self.is_dino2 else model.layer
+        if resume_prefix is not None or capture_prefix is not None:
+            if self.training or return_aux or self.injector is None or self.prompter is not None:
+                raise ValueError("Prefix replay requires an evaluation-mode SCS diagnostic")
+        if resume_prefix is not None:
+            tokens, layer_kwargs = resume_prefix.tokens, resume_prefix.block_kwargs
+        elif self.is_dino2:
             patches = model.patch_embed(images)
             cls = model.cls_token.to(patches.dtype).expand(images.shape[0], -1, -1)
             tokens = torch.cat((cls, patches), dim=1) + model.position(h, w, patches.dtype)
             layer_kwargs = {}
         else:
-            layers = model.layer
             images = images.to(model.embeddings.patch_embeddings.weight.dtype)
             tokens = model.embeddings(images, bool_masked_pos=None)
             layer_kwargs = {"attention_mask": None, "position_embeddings": model.rope_embeddings(images)}
@@ -88,10 +102,16 @@ class SCSBackbone(nn.Module):
         prompted = prompter.layers if prompter is not None else ()
         selected = injector.config.selected_layers if injector is not None else ()
         all_aux = injector is not None and injector.config.aux_mode == "all_selected_mean"
-        maps = []
+        if actions and (len(actions) != 1 or not set(actions).issubset(selected)):
+            raise ValueError("Diagnostics may override one selected Write layer")
+        maps = list(resume_prefix.taps) if resume_prefix is not None else []
         aux_maps = []
         for layer, block in enumerate(layers, start=1):
-            if layer in prompted and layer not in disabled_layers:
+            if resume_prefix is not None and layer < resume_prefix.layer:
+                continue
+            if resume_prefix is not None and layer == resume_prefix.layer:
+                pass  # Cached tokens already include this block, before its Write.
+            elif layer in prompted and layer not in disabled_layers:
                 tokens, aux = prompter.apply_block(layer, block, tokens, prefix, layer_kwargs,
                                                    return_aux=return_aux and layer == prompted[-1], observe=observe)
                 if aux is not None:
@@ -99,7 +119,10 @@ class SCSBackbone(nn.Module):
             else:
                 tokens = block(tokens, **layer_kwargs)
             if layer in selected and layer not in disabled_layers:
+                if capture_prefix is not None:
+                    capture_prefix(WritePrefix(layer, tokens, tuple(maps), layer_kwargs))
                 patches, aux = injector(layer, tokens[:, prefix:], patch_valid=patch_valid,
+                                        action=actions.get(layer, "11") if actions else "11",
                                         return_aux=return_aux and (all_aux or layer == selected[-1]),
                                         observe=observe, value_transform=None if value_transforms is None
                                         else value_transforms.get(layer))
