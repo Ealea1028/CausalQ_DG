@@ -68,7 +68,7 @@ class SCSBackbone(nn.Module):
     def forward(
         self, images: Tensor, *, return_aux: bool = False, patch_valid: Tensor | None = None,
         inject: bool = True, disabled_layers=(), observe=None, value_transforms=None,
-        actions=None, capture_prefix=None, resume_prefix: WritePrefix | None = None,
+        actions=None, capture_prefix=None, resume_prefix: WritePrefix | None = None, read_visible=None,
     ) -> tuple[DINOv3Features, Tensor | tuple[Tensor, ...] | None]:
         if images.ndim != 4 or images.shape[1] != 3:
             raise ValueError("Expected [B, 3, H, W] RGB images")
@@ -104,6 +104,8 @@ class SCSBackbone(nn.Module):
         all_aux = injector is not None and injector.config.aux_mode == "all_selected_mean"
         if actions and (len(actions) != 1 or not set(actions).issubset(selected)):
             raise ValueError("Diagnostics may override one selected Write layer")
+        if read_visible and (len(read_visible) != 1 or not set(read_visible).issubset(selected)):
+            raise ValueError("Expected visibility for one selected Read layer")
         maps = list(resume_prefix.taps) if resume_prefix is not None else []
         aux_maps = []
         for layer, block in enumerate(layers, start=1):
@@ -123,6 +125,7 @@ class SCSBackbone(nn.Module):
                     capture_prefix(WritePrefix(layer, tokens, tuple(maps), layer_kwargs))
                 patches, aux = injector(layer, tokens[:, prefix:], patch_valid=patch_valid,
                                         action=actions.get(layer, "11") if actions else "11",
+                                        read_visible=read_visible.get(layer) if read_visible else None,
                                         return_aux=return_aux and (all_aux or layer == selected[-1]),
                                         observe=observe, value_transform=None if value_transforms is None
                                         else value_transforms.get(layer))

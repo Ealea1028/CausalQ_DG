@@ -107,7 +107,7 @@ class SCSInjector(nn.Module):
 
     def forward(
         self, layer: int, patches: Tensor, *, patch_valid: Tensor | None = None,
-        return_aux: bool = False, observe=None, value_transform=None, action="11",
+        return_aux: bool = False, observe=None, value_transform=None, action="11", read_visible=None,
     ) -> tuple[Tensor, Tensor | None]:
         if patches.ndim != 3 or patches.shape[-1] != self.config.backbone_dim or not patches.shape[1]:
             raise ValueError("Expected a nonempty [B, N, D] spatial patch sequence")
@@ -133,8 +133,16 @@ class SCSInjector(nn.Module):
             write = write[str(layer)]
         memory_input = query
         if read is not None and action != "00":
+            visible = patch_valid
+            if read_visible is not None:
+                if (read_visible.dtype != torch.bool or read_visible.shape != patches.shape[:2]
+                        or read_visible.device != patches.device):
+                    raise ValueError("Expected a boolean read_visible mask matching the patches")
+                visible = read_visible if patch_valid is None else read_visible & patch_valid
+                if not visible.any(dim=1).all():
+                    raise ValueError("Read needs a visible valid patch in every image")
             retrieved, _ = read(self.query_norm(query), latent, latent,
-                                key_padding_mask=None if patch_valid is None else ~patch_valid,
+                                key_padding_mask=None if visible is None else ~visible,
                                 need_weights=False)
             memory_input = query + retrieved
         memory = self.memory_norm(memory_input)
