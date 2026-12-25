@@ -6,7 +6,13 @@
   "schedule_updates": 40000,
   "smoke_updates": 500,
   "resume_steps": [2, 10, 20],
-  "jobs": {"dinov3_vitl16": ["I5", "I1", "I2", "I3", "I4"], "dinov2_vitl14_hpi_p16": ["I5"]},
+  "jobs": {"dinov3_vitl16": ["I5", "I2", "I4", "I0", "I1", "I3"], "dinov2_vitl14_hpi_p16": ["I5"]},
+  "geometry": {
+    "version": "shared_gta_slots_v2",
+    "resize_slots": [409, 460, 512, 409, 460, 512, 563, 614, 665, 716, 768, 819, 870, 921, 972, 1024],
+    "preflight_sources": 128,
+    "reuse_historical_i0": false
+  },
   "model": {"layers": [12, 16, 20, 24], "aux_weight": 0.1},
   "architecture": "SCS A4, shared dynamic K/V, 19 x 2 slots, 4 heads, REIN Mask2Former",
   "precision": "bf16_backbone_fp32_head",

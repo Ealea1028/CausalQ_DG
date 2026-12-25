@@ -1,5 +1,7 @@
 """P02 paired GTA inputs. A cursor identifies one source, independent of batching."""
 
+from copy import deepcopy
+
 import numpy as np
 import torch
 
@@ -12,6 +14,19 @@ from .v1224_overlap import common_valid, overlap_regions, second_origin
 
 # Equiprobable slots. The random draw is shared across recipes.
 SLOTS = {"I0": "P", "I1": "F", "I2": "C", "I3": "PPF", "I4": "PPC", "I5": "PPFC"}
+REIN_SCALES = (256, 307, 358, 409, 460, 512, 563, 614, 665, 716, 768, 819, 870, 921, 972, 1024)
+# Keep the 16-way draw and all 13 usable slot indices unchanged. Remap
+# the three narrowest canvases before the first crop, independent of arm.
+GTA_SCALES = (409, 460, 512) + REIN_SCALES[3:]
+
+
+def paired_pipeline(upstream):
+    pipeline = deepcopy(upstream)
+    if (tuple(pipeline[0]["scales"]) != REIN_SCALES or pipeline[0]["resize_type"] != "ResizeShortestEdge"
+            or pipeline[0]["max_size"] != 2048 or tuple(pipeline[1]["crop_size"]) != (512, 512)):
+        raise ValueError("Unexpected REIN resize/crop recipe")
+    pipeline[0]["scales"] = list(GTA_SCALES)
+    return pipeline
 
 
 def requested_view(arm, seed, cursor, sid):

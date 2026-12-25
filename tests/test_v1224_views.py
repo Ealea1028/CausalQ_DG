@@ -5,7 +5,28 @@ import pytest
 import torch
 
 from causalq.runtime.scs_source import ReinPairedSource
-from causalq.runtime.v1224_views import SLOTS, ViewSource, collate_views, requested_view
+from causalq.runtime.v1224_overlap import second_origin
+from causalq.runtime.v1224_views import REIN_SCALES, SLOTS, ViewSource, collate_views, paired_pipeline, requested_view
+
+
+def test_relock_changes_only_three_draws_and_preserves_upstream():
+    upstream = [dict(scales=list(REIN_SCALES), resize_type="ResizeShortestEdge", max_size=2048),
+                dict(crop_size=(512, 512))]
+    updated = paired_pipeline(upstream)
+    assert tuple(upstream[0]["scales"]) == REIN_SCALES
+    assert updated[0]["scales"] == [409, 460, 512, *REIN_SCALES[3:]]
+    with pytest.raises(ValueError, match="recipe"):
+        paired_pipeline(updated)
+
+
+def test_small_canvas_regression_and_every_minimum_width_origin():
+    rng = np.random.default_rng(11)
+    for h, w, x in [(256, 466, 0), (307, 559, 0), (358, 651, 70)]:
+        assert second_origin((h, w), (0, x), (h, min(w, 512)), rng) is None
+    # Even the narrowest revised canvas permits a 112px move at its centre.
+    for x in range(744-512+1):
+        y, other = second_origin((409, 744), (0, x), (409, 512), rng)
+        assert y == 0 and 0 <= other <= 232 and 103 <= abs(x-other) <= 256
 
 
 class Geometry:

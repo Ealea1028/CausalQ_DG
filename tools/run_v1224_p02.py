@@ -1,4 +1,4 @@
-"""Only the six released P02 source-only smoke jobs. No 40k or evaluation mode."""
+"""Run the revised P02 smoke matrix, including a geometry-matched I0."""
 
 import argparse
 from datetime import datetime, timezone
@@ -21,7 +21,7 @@ from causalq.runtime.identity import file_sha, tree_digest, write_json
 from causalq.runtime.input_stream import worker_init
 from causalq.runtime.scs_source import REIN_TRAIN_CONFIG, ReinPairedSource
 from causalq.runtime.scs_training import TOTAL_UPDATES, build_scs_optimizer
-from causalq.runtime.v1224_views import SLOTS, ViewSource, collate_views
+from causalq.runtime.v1224_views import GTA_SCALES, SLOTS, ViewSource, collate_views, paired_pipeline, requested_view
 from causalq.runtime.v1224_training import (
     check_history, compare_replay, paired_backward, restore, save_checkpoint, view_counts,
 )
@@ -31,7 +31,10 @@ from tools.train_scs_p4 import loader_workers, read_json, static_write_gradients
 
 
 CONFIG = PROJECT_ROOT / "configs/v1224/p02.json"
-JOBS = {"dinov3_vitl16": ["I5", "I1", "I2", "I3", "I4"], "dinov2_vitl14_hpi_p16": ["I5"]}
+JOBS = {"dinov3_vitl16": ["I5", "I2", "I4", "I0", "I1", "I3"], "dinov2_vitl14_hpi_p16": ["I5"]}
+GEOMETRY = dict(version="shared_gta_slots_v2", resize_slots=list(GTA_SCALES),
+                preflight_sources=128, reuse_historical_i0=False)
+FALLBACK_LIMIT = .05
 SAVES = {20, *range(50, 501, 50)}
 
 
@@ -40,7 +43,8 @@ def validate(cfg, acceptance):
             or cfg["jobs"] != JOBS or cfg["slots"] != SLOTS or cfg["stage"] != "P02-smoke"
             or cfg["source_batch"] != 4 or cfg["seed"] != 0 or cfg["schedule_updates"] != TOTAL_UPDATES
             or cfg["resume_steps"] != [2, 10, 20] or cfg["smoke_updates"] != 500
-            or cfg["formal_updates"] or cfg["target_data_accessed"] or cfg["max_c_fallback_rate"] != .05
+            or cfg["formal_updates"] or cfg["target_data_accessed"] or cfg["max_c_fallback_rate"] != FALLBACK_LIMIT
+            or cfg.get("geometry") != GEOMETRY
             or cfg["model"] != {"layers": [12, 16, 20, 24], "aux_weight": .1}):
         raise ValueError("Unreleased P02 protocol or missing P01 acceptance")
 
@@ -55,9 +59,31 @@ def preflight(pairs, pipeline):
         if not (torch.equal(a["views"], b["views"]) and
                 all(torch.equal(a["label"], y) for y in b["labels"]) and
                 all(torch.equal(a["patch_valid"], x) for x in b["patch_valid"])):
-            raise ValueError("I0 differs from historical REIN inputs")
+            raise ValueError("I0 differs from REIN with matched resize slots")
         results.append(b["trace"])
     return results
+
+
+def check_fallback(counts, arm):
+    if counts["fallback_rate"] > FALLBACK_LIMIT:
+        raise ValueError(f"{arm} C fallback {counts['fallback_c']}/{counts['requested']['C']} "
+                         f"({counts['fallback_rate']:.2%}) exceeds {FALLBACK_LIMIT:.0%}")
+
+
+def context_preflight(pairs, pipeline, out):
+    # One pass covers all arms. The C draw and geometry are shared at each cursor.
+    stream = ViewSource(pairs, pipeline, arm="I2", seed=0, start=0, stop=GEOMETRY["preflight_sources"])
+    traces = [stream[i]["trace"] for i in range(len(stream))]
+    counts = {}
+    for arm in ("I2", "I4", "I5"):
+        selected = [t for t in traces if requested_view(arm, 0, t["cursor"], t["sample_id"]) == "C"]
+        counts[arm] = view_counts([dict(samples=selected, skipped_views=0)])
+    write_json(out / "context_preflight.json", dict(counts=counts, samples=traces))
+    print("GTA5 context preflight", counts)
+    for arm, record in counts.items():
+        if not record["requested"].get("C"):
+            raise ValueError(f"{arm} has no preflight C coverage")
+        check_fallback(record, arm)
 
 
 def train_step(model, opt, schedule, step, batch):
@@ -101,8 +127,9 @@ def replay_gate(out, state_args, rows, stream):
 def summarize(rows, replay):
     check_history(rows, 500)
     counts = view_counts(rows)
-    if counts["fallback_rate"] > .05 or not replay["inputs_equal"] or not replay["reloaded_two"]:
-        raise ValueError("P02 fallback or reload gate failed")
+    check_fallback(counts, "500-step smoke")
+    if not replay["inputs_equal"] or not replay["reloaded_two"]:
+        raise ValueError(f"P02 reload gate failed: {replay}")
     seconds = sum(r["seconds"] for r in rows[50:])
     return dict(completed_updates=500, counts=counts, replay=replay,
                 training_hours=sum(r["seconds"] for r in rows)/3600,
@@ -215,8 +242,10 @@ def run(args):
     if [item["type"] for item in pipeline] != [
             "RandomChoiceResize", "RandomCrop", "RandomFlip", "PhotoMetricDistortion"]:
         raise ValueError("Unexpected upstream geometry")
-    write_json(args.output / "i0.json", dict(inputs_equal=True, samples=preflight(pairs, pipeline),
-                                              pipeline=pipeline))
+    pipeline = paired_pipeline(pipeline)
+    write_json(args.output / "i0.json", dict(matched_inputs_equal=True, reuse_historical_i0=False,
+                                             samples=preflight(pairs, pipeline), pipeline=pipeline))
+    context_preflight(pairs, pipeline, args.output)
     common = dict(git_sha=args.expected_sha, rein_sha=REIN_SHA, clean=True, recipe=cfg, seed=0,
                   config_sha256=file_sha(CONFIG), source=source_manifest_metadata(), runtime=runtime,
                   gpu=torch.cuda.get_device_name(0), gpu_bytes=torch.cuda.get_device_properties(0).total_memory,
