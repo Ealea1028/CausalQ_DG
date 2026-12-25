@@ -1,0 +1,19 @@
+{
+  "stage": "P02-smoke",
+  "p01_archive_sha256": "2e3208ee1fbcc6eed32700150a45bab62fd3d64ff91613b28e336e41af1d8911",
+  "seed": 0,
+  "source_batch": 4,
+  "schedule_updates": 40000,
+  "smoke_updates": 500,
+  "resume_steps": [2, 10, 20],
+  "jobs": {"dinov3_vitl16": ["I5", "I1", "I2", "I3", "I4"], "dinov2_vitl14_hpi_p16": ["I5"]},
+  "model": {"layers": [12, 16, 20, 24], "aux_weight": 0.1},
+  "architecture": "SCS A4, shared dynamic K/V, 19 x 2 slots, 4 heads, REIN Mask2Former",
+  "precision": "bf16_backbone_fp32_head",
+  "slots": {"I0": "P", "I1": "F", "I2": "C", "I3": "PPF", "I4": "PPC", "I5": "PPFC"},
+  "F": "different GTA train ID, bilinear RGB resize, full band, U[0.10,0.35]",
+  "C": "shared flip, overlap 50-80%, 16 attempts then exhaustive grid, fallback to P",
+  "max_c_fallback_rate": 0.05,
+  "formal_updates": 0,
+  "target_data_accessed": false
+}
