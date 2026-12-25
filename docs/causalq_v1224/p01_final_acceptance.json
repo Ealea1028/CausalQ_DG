@@ -1,0 +1,1251 @@
+{
+  "accepted": true,
+  "archive_sha256": "2e3208ee1fbcc6eed32700150a45bab62fd3d64ff91613b28e336e41af1d8911",
+  "protocol": {
+    "git_sha": "5cbd20f018ef1e51e9097cff98c9e584846278c7",
+    "rein_sha": "dc063429c4dadc0da9c6252b3db22fc55a9882ab",
+    "runtime": {
+      "torch": "2.7.0+cu128",
+      "cuda": "12.8",
+      "transformers": "4.56.1",
+      "mmcv": "2.1.0",
+      "mmengine": "0.10.7",
+      "mmdet": "3.3.0",
+      "mmseg": "1.2.2"
+    },
+    "python": "3.12.16 | packaged by Anaconda, Inc. | (main, Oct 26 2026, 20:21:38) [GCC 14.3.0]",
+    "cudnn": 90701,
+    "interpreter": "/root/autodl-tmp/outputs/scs_p0_setup_2eb18c2_nP68O8/env/bin/python",
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "config_sha256": "afe1b5e70b9284676369cddc4c8e20e52392cd02ec1e8655c9025ff581082851",
+    "sample_ids": [
+      "03014",
+      "03270",
+      "03329",
+      "03406",
+      "03560",
+      "03632",
+      "04034",
+      "04295",
+      "04321",
+      "04659",
+      "04720",
+      "04830",
+      "05202",
+      "05343",
+      "05993",
+      "06167",
+      "06519",
+      "06528",
+      "06887",
+      "07259",
+      "07551",
+      "07667",
+      "07709",
+      "08053",
+      "08140",
+      "08225",
+      "08233",
+      "08583",
+      "08919",
+      "09029",
+      "09106",
+      "09263",
+      "09271",
+      "09375",
+      "09438",
+      "09594",
+      "09648",
+      "09742",
+      "09850",
+      "09879",
+      "09914",
+      "10000",
+      "10374",
+      "10770",
+      "10932",
+      "11131",
+      "11231",
+      "11357",
+      "11420",
+      "11423",
+      "11754",
+      "11808",
+      "12172",
+      "13028",
+      "13141",
+      "13266",
+      "13652",
+      "14523",
+      "14540",
+      "14703",
+      "14833",
+      "14912",
+      "14939",
+      "15015",
+      "15079",
+      "15154",
+      "15177",
+      "15685",
+      "16028",
+      "16310",
+      "16477",
+      "16768",
+      "17008",
+      "17184",
+      "17588",
+      "17909",
+      "18489",
+      "18620",
+      "18628",
+      "18785",
+      "19427",
+      "19452",
+      "19805",
+      "20075",
+      "20275",
+      "20541",
+      "20960",
+      "20995",
+      "21417",
+      "21585",
+      "21616",
+      "21954",
+      "22077",
+      "22329",
+      "22482",
+      "22524",
+      "22588",
+      "22591",
+      "22597",
+      "22708",
+      "22830",
+      "22920",
+      "23053",
+      "23136",
+      "23145",
+      "23386",
+      "23661",
+      "23764",
+      "24178",
+      "24239",
+      "24881",
+      "24903"
+    ],
+    "calibration_ids_sha256": "6175a7d0b3b1df729afb991cfe06eeb73028ee222d32130bb936e7cc3e62c4c7",
+    "extension_archive": "f221b8979b01ae72edce86ec9c72ab64d5c130aaa42b4f8d1d559dd93ab86115",
+    "manifest_sha256": "cd463ce271078cd330ba1791de6551985006cee5dfcf64f347e935adb2302d60",
+    "formal_optimizer_updates": 0,
+    "target_data_accessed": false
+  },
+  "counts": {
+    "t2": 672,
+    "t3": 672,
+    "t4": 3072
+  },
+  "seconds": {
+    "t2": 1256.6842081546783,
+    "t3": 1445.5728806257248
+  },
+  "fixed": {
+    "dinov2_vitl14_hpi_p16_A4_s0": {
+      "action": "off",
+      "mean_ce": {
+        "off": 2.064668530365452,
+        "00": 2.0649689014535397,
+        "11": 2.0684059225022793
+      },
+      "used": 512,
+      "empty": 0
+    },
+    "dinov2_vitl14_hpi_p16_A4_s1": {
+      "action": "off",
+      "mean_ce": {
+        "off": 2.0628421772271395,
+        "00": 2.0646603333298117,
+        "11": 2.0683727108407766
+      },
+      "used": 512,
+      "empty": 0
+    },
+    "dinov2_vitl14_hpi_p16_A4_s2": {
+      "action": "off",
+      "mean_ce": {
+        "off": 2.0611047432757914,
+        "00": 2.061967695131898,
+        "11": 2.068425216479227
+      },
+      "used": 512,
+      "empty": 0
+    },
+    "dinov3_vitl16_A4_s0": {
+      "action": "00",
+      "mean_ce": {
+        "off": 2.064100790536031,
+        "00": 2.0635860646143556,
+        "11": 2.066816671518609
+      },
+      "used": 512,
+      "empty": 0
+    },
+    "dinov3_vitl16_A4_s1": {
+      "action": "off",
+      "mean_ce": {
+        "off": 2.0523284550290555,
+        "00": 2.0544449083972722,
+        "11": 2.0621492580976337
+      },
+      "used": 512,
+      "empty": 0
+    },
+    "dinov3_vitl16_A4_s2": {
+      "action": "off",
+      "mean_ce": {
+        "off": 2.0585117689333856,
+        "00": 2.0589759959839284,
+        "11": 2.0647383232135326
+      },
+      "used": 512,
+      "empty": 0
+    }
+  },
+  "t4": {
+    "dinov2_vitl14_hpi_p16": {
+      "first16": {
+        "reference": {
+          "fixed": {
+            "mean": 2.061903523902098,
+            "median": 2.064719796180725
+          },
+          "oracle": {
+            "mean": 2.0611382201313972,
+            "median": 2.064561128616333
+          },
+          "transfer": {
+            "mean": 2.0611382201313972,
+            "median": 2.064561128616333
+          },
+          "oracle_gain": {
+            "mean": 0.0007653037707010905,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.0007653037707010905,
+            "median": 0.0
+          },
+          "switches": 0,
+          "largest_transfer_regret": [
+            {
+              "id": "00099",
+              "seed": "0",
+              "fixed": 2.0835165977478027,
+              "oracle": 2.0835165977478027,
+              "transfer": 2.0835165977478027,
+              "oracle_gain": 0.0,
+              "transfer_gain": 0.0,
+              "switched": false
+            },
+            {
+              "id": "00696",
+              "seed": "0",
+              "fixed": 2.0205416679382324,
+              "oracle": 2.0018973350524902,
+              "transfer": 2.0018973350524902,
+              "oracle_gain": 0.018644332885742188,
+              "transfer_gain": 0.018644332885742188,
+              "switched": false
+            },
+            {
+              "id": "00822",
+              "seed": "0",
+              "fixed": 2.071031332015991,
+              "oracle": 2.0694141387939453,
+              "transfer": 2.0694141387939453,
+              "oracle_gain": 0.0016171932220458984,
+              "transfer_gain": 0.0016171932220458984,
+              "switched": false
+            }
+          ]
+        },
+        "P": {
+          "fixed": {
+            "mean": 2.0622354646523795,
+            "median": 2.065390467643738
+          },
+          "oracle": {
+            "mean": 2.06129589676857,
+            "median": 2.0642032623291016
+          },
+          "transfer": {
+            "mean": 2.0613201558589935,
+            "median": 2.064291834831238
+          },
+          "oracle_gain": {
+            "mean": 0.0009395678838094076,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.0009153087933858236,
+            "median": 0.0
+          },
+          "switches": 4,
+          "largest_transfer_regret": [
+            {
+              "id": "01327",
+              "seed": "0",
+              "fixed": 2.064162015914917,
+              "oracle": 2.0632383823394775,
+              "transfer": 2.064162015914917,
+              "oracle_gain": 0.0009236335754394531,
+              "transfer_gain": 0.0,
+              "switched": true
+            },
+            {
+              "id": "01402",
+              "seed": "0",
+              "fixed": 2.085941791534424,
+              "oracle": 2.085446834564209,
+              "transfer": 2.085637331008911,
+              "oracle_gain": 0.0004949569702148438,
+              "transfer_gain": 0.0003044605255126953,
+              "switched": true
+            },
+            {
+              "id": "01970",
+              "seed": "0",
+              "fixed": 2.0846011638641357,
+              "oracle": 2.0846011638641357,
+              "transfer": 2.0846409797668457,
+              "oracle_gain": 0.0,
+              "transfer_gain": -3.981590270996094e-05,
+              "switched": true
+            }
+          ]
+        },
+        "F": {
+          "fixed": {
+            "mean": 2.0654150942961373,
+            "median": 2.0675606727600098
+          },
+          "oracle": {
+            "mean": 2.0639509161313376,
+            "median": 2.066859006881714
+          },
+          "transfer": {
+            "mean": 2.0643656104803085,
+            "median": 2.067274808883667
+          },
+          "oracle_gain": {
+            "mean": 0.001464178164800008,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.0010494838158289592,
+            "median": 0.0
+          },
+          "switches": 14,
+          "largest_transfer_regret": [
+            {
+              "id": "02579",
+              "seed": "2",
+              "fixed": 2.0445146560668945,
+              "oracle": 2.0445146560668945,
+              "transfer": 2.050668478012085,
+              "oracle_gain": 0.0,
+              "transfer_gain": -0.00615382194519043,
+              "switched": true
+            },
+            {
+              "id": "00696",
+              "seed": "2",
+              "fixed": 2.0251355171203613,
+              "oracle": 2.02138090133667,
+              "transfer": 2.0251355171203613,
+              "oracle_gain": 0.0037546157836914062,
+              "transfer_gain": 0.0,
+              "switched": true
+            },
+            {
+              "id": "01603",
+              "seed": "0",
+              "fixed": 2.08471941947937,
+              "oracle": 2.082294225692749,
+              "transfer": 2.08471941947937,
+              "oracle_gain": 0.0024251937866210938,
+              "transfer_gain": 0.0,
+              "switched": true
+            }
+          ]
+        },
+        "C": {
+          "fixed": {
+            "mean": 2.0629768297076225,
+            "median": 2.068398356437683
+          },
+          "oracle": {
+            "mean": 2.061674495538076,
+            "median": 2.0682742595672607
+          },
+          "transfer": {
+            "mean": 2.0618556390206018,
+            "median": 2.0682742595672607
+          },
+          "oracle_gain": {
+            "mean": 0.0013023341695467632,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.0011211906870206196,
+            "median": 0.0
+          },
+          "switches": 9,
+          "largest_transfer_regret": [
+            {
+              "id": "02579",
+              "seed": "2",
+              "fixed": 2.051311492919922,
+              "oracle": 2.051311492919922,
+              "transfer": 2.054912805557251,
+              "oracle_gain": 0.0,
+              "transfer_gain": -0.0036013126373291016,
+              "switched": true
+            },
+            {
+              "id": "00696",
+              "seed": "1",
+              "fixed": 2.0087473392486572,
+              "oracle": 2.0073401927948,
+              "transfer": 2.0087473392486572,
+              "oracle_gain": 0.0014071464538574219,
+              "transfer_gain": 0.0,
+              "switched": true
+            },
+            {
+              "id": "01660",
+              "seed": "0",
+              "fixed": 2.0640172958374023,
+              "oracle": 2.06302547454834,
+              "transfer": 2.0640172958374023,
+              "oracle_gain": 0.0009918212890625,
+              "transfer_gain": 0.0,
+              "switched": true
+            }
+          ]
+        }
+      },
+      "remaining112": {
+        "reference": {
+          "fixed": {
+            "mean": 2.0623729161563373,
+            "median": 2.064773678779602
+          },
+          "oracle": {
+            "mean": 2.056565959893522,
+            "median": 2.063347816467285
+          },
+          "transfer": {
+            "mean": 2.056565959893522,
+            "median": 2.063347816467285
+          },
+          "oracle_gain": {
+            "mean": 0.0058069562628155665,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.0058069562628155665,
+            "median": 0.0
+          },
+          "switches": 0,
+          "largest_transfer_regret": [
+            {
+              "id": "03014",
+              "seed": "0",
+              "fixed": 2.0644352436065674,
+              "oracle": 2.0644214153289795,
+              "transfer": 2.0644214153289795,
+              "oracle_gain": 1.3828277587890625e-05,
+              "transfer_gain": 1.3828277587890625e-05,
+              "switched": false
+            },
+            {
+              "id": "03270",
+              "seed": "0",
+              "fixed": 2.065561532974243,
+              "oracle": 2.065561532974243,
+              "transfer": 2.065561532974243,
+              "oracle_gain": 0.0,
+              "transfer_gain": 0.0,
+              "switched": false
+            },
+            {
+              "id": "03329",
+              "seed": "0",
+              "fixed": 2.0575029850006104,
+              "oracle": 2.0556845664978027,
+              "transfer": 2.0556845664978027,
+              "oracle_gain": 0.0018184185028076172,
+              "transfer_gain": 0.0018184185028076172,
+              "switched": false
+            }
+          ]
+        },
+        "P": {
+          "fixed": {
+            "mean": 2.063273777564367,
+            "median": 2.0658931732177734
+          },
+          "oracle": {
+            "mean": 2.0576352044230415,
+            "median": 2.0637391805648804
+          },
+          "transfer": {
+            "mean": 2.0578557057749656,
+            "median": 2.06402325630188
+          },
+          "oracle_gain": {
+            "mean": 0.005638573141325088,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.005418071789400918,
+            "median": 0.0
+          },
+          "switches": 54,
+          "largest_transfer_regret": [
+            {
+              "id": "13028",
+              "seed": "2",
+              "fixed": 2.0015742778778076,
+              "oracle": 1.9901275634765625,
+              "transfer": 2.0015742778778076,
+              "oracle_gain": 0.011446714401245117,
+              "transfer_gain": 0.0,
+              "switched": true
+            },
+            {
+              "id": "08225",
+              "seed": "1",
+              "fixed": 2.076047897338867,
+              "oracle": 2.0669291019439697,
+              "transfer": 2.076047897338867,
+              "oracle_gain": 0.009118795394897461,
+              "transfer_gain": 0.0,
+              "switched": true
+            },
+            {
+              "id": "13028",
+              "seed": "0",
+              "fixed": 2.011561393737793,
+              "oracle": 2.004812002182007,
+              "transfer": 2.011561393737793,
+              "oracle_gain": 0.006749391555786133,
+              "transfer_gain": 0.0,
+              "switched": true
+            }
+          ]
+        },
+        "F": {
+          "fixed": {
+            "mean": 2.063761166518643,
+            "median": 2.0684313774108887
+          },
+          "oracle": {
+            "mean": 2.056552653156576,
+            "median": 2.0663256645202637
+          },
+          "transfer": {
+            "mean": 2.0580278862090338,
+            "median": 2.0674010515213013
+          },
+          "oracle_gain": {
+            "mean": 0.007208513362067086,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.0057332803096090046,
+            "median": 0.0
+          },
+          "switches": 109,
+          "largest_transfer_regret": [
+            {
+              "id": "22597",
+              "seed": "0",
+              "fixed": 2.051281452178955,
+              "oracle": 2.051281452178955,
+              "transfer": 2.094998359680176,
+              "oracle_gain": 0.0,
+              "transfer_gain": -0.0437169075012207,
+              "switched": true
+            },
+            {
+              "id": "09850",
+              "seed": "2",
+              "fixed": 2.090599298477173,
+              "oracle": 2.0532262325286865,
+              "transfer": 2.090599298477173,
+              "oracle_gain": 0.03737306594848633,
+              "transfer_gain": 0.0,
+              "switched": true
+            },
+            {
+              "id": "04830",
+              "seed": "1",
+              "fixed": 1.6859558820724487,
+              "oracle": 1.6859558820724487,
+              "transfer": 1.7223865985870361,
+              "oracle_gain": 0.0,
+              "transfer_gain": -0.0364307165145874,
+              "switched": true
+            }
+          ]
+        },
+        "C": {
+          "fixed": {
+            "mean": 2.053760098204726,
+            "median": 2.058658242225647
+          },
+          "oracle": {
+            "mean": 2.048254230547519,
+            "median": 2.058045506477356
+          },
+          "transfer": {
+            "mean": 2.050505150641714,
+            "median": 2.0585110187530518
+          },
+          "oracle_gain": {
+            "mean": 0.005505867657207307,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.003254947563012441,
+            "median": 0.0
+          },
+          "switches": 112,
+          "largest_transfer_regret": [
+            {
+              "id": "09263",
+              "seed": "0",
+              "fixed": 1.8930590152740479,
+              "oracle": 1.8930590152740479,
+              "transfer": 2.0494396686553955,
+              "oracle_gain": 0.0,
+              "transfer_gain": -0.15638065338134766,
+              "switched": true
+            },
+            {
+              "id": "13141",
+              "seed": "2",
+              "fixed": 2.1341230869293213,
+              "oracle": 2.0379528999328613,
+              "transfer": 2.1341230869293213,
+              "oracle_gain": 0.09617018699645996,
+              "transfer_gain": 0.0,
+              "switched": true
+            },
+            {
+              "id": "09850",
+              "seed": "2",
+              "fixed": 2.024164915084839,
+              "oracle": 1.989780306816101,
+              "transfer": 2.063149929046631,
+              "oracle_gain": 0.03438460826873779,
+              "transfer_gain": -0.03898501396179199,
+              "switched": true
+            }
+          ]
+        }
+      }
+    },
+    "dinov3_vitl16": {
+      "first16": {
+        "reference": {
+          "fixed": {
+            "mean": 2.061850135525068,
+            "median": 2.0655322074890137
+          },
+          "oracle": {
+            "mean": 2.0613830536603928,
+            "median": 2.0649083852767944
+          },
+          "transfer": {
+            "mean": 2.0613830536603928,
+            "median": 2.0649083852767944
+          },
+          "oracle_gain": {
+            "mean": 0.00046708186467488605,
+            "median": 1.2040138244628906e-05
+          },
+          "transfer_gain": {
+            "mean": 0.00046708186467488605,
+            "median": 1.2040138244628906e-05
+          },
+          "switches": 0,
+          "largest_transfer_regret": [
+            {
+              "id": "00099",
+              "seed": "0",
+              "fixed": 2.0800881385803223,
+              "oracle": 2.0800881385803223,
+              "transfer": 2.0800881385803223,
+              "oracle_gain": 0.0,
+              "transfer_gain": 0.0,
+              "switched": false
+            },
+            {
+              "id": "00696",
+              "seed": "0",
+              "fixed": 2.022616147994995,
+              "oracle": 2.021343231201172,
+              "transfer": 2.021343231201172,
+              "oracle_gain": 0.0012729167938232422,
+              "transfer_gain": 0.0012729167938232422,
+              "switched": false
+            },
+            {
+              "id": "00822",
+              "seed": "0",
+              "fixed": 2.0675666332244873,
+              "oracle": 2.0675313472747803,
+              "transfer": 2.0675313472747803,
+              "oracle_gain": 3.528594970703125e-05,
+              "transfer_gain": 3.528594970703125e-05,
+              "switched": false
+            }
+          ]
+        },
+        "P": {
+          "fixed": {
+            "mean": 2.062220593293508,
+            "median": 2.0656174421310425
+          },
+          "oracle": {
+            "mean": 2.0617790470520654,
+            "median": 2.0656174421310425
+          },
+          "transfer": {
+            "mean": 2.0618363668521247,
+            "median": 2.0656174421310425
+          },
+          "oracle_gain": {
+            "mean": 0.0004415462414423625,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.0003842264413833618,
+            "median": 0.0
+          },
+          "switches": 11,
+          "largest_transfer_regret": [
+            {
+              "id": "02903",
+              "seed": "2",
+              "fixed": 2.0619943141937256,
+              "oracle": 2.0615193843841553,
+              "transfer": 2.0622761249542236,
+              "oracle_gain": 0.0004749298095703125,
+              "transfer_gain": -0.0002818107604980469,
+              "switched": true
+            },
+            {
+              "id": "02903",
+              "seed": "0",
+              "fixed": 2.055283784866333,
+              "oracle": 2.054279327392578,
+              "transfer": 2.0549821853637695,
+              "oracle_gain": 0.0010044574737548828,
+              "transfer_gain": 0.00030159950256347656,
+              "switched": true
+            },
+            {
+              "id": "00822",
+              "seed": "1",
+              "fixed": 2.0563130378723145,
+              "oracle": 2.05601167678833,
+              "transfer": 2.0563130378723145,
+              "oracle_gain": 0.000301361083984375,
+              "transfer_gain": 0.0,
+              "switched": true
+            }
+          ]
+        },
+        "F": {
+          "fixed": {
+            "mean": 2.065631444255511,
+            "median": 2.066539764404297
+          },
+          "oracle": {
+            "mean": 2.0649641950925193,
+            "median": 2.066539764404297
+          },
+          "transfer": {
+            "mean": 2.0656534930070243,
+            "median": 2.067938446998596
+          },
+          "oracle_gain": {
+            "mean": 0.0006672491629918417,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": -2.204875151316325e-05,
+            "median": 0.0
+          },
+          "switches": 19,
+          "largest_transfer_regret": [
+            {
+              "id": "00696",
+              "seed": "1",
+              "fixed": 2.0392658710479736,
+              "oracle": 2.0265052318573,
+              "transfer": 2.0392658710479736,
+              "oracle_gain": 0.012760639190673828,
+              "transfer_gain": 0.0,
+              "switched": true
+            },
+            {
+              "id": "01402",
+              "seed": "2",
+              "fixed": 2.0660784244537354,
+              "oracle": 2.0660784244537354,
+              "transfer": 2.0750157833099365,
+              "oracle_gain": 0.0,
+              "transfer_gain": -0.008937358856201172,
+              "switched": true
+            },
+            {
+              "id": "01603",
+              "seed": "0",
+              "fixed": 2.078334331512451,
+              "oracle": 2.078282117843628,
+              "transfer": 2.082479476928711,
+              "oracle_gain": 5.221366882324219e-05,
+              "transfer_gain": -0.004145145416259766,
+              "switched": true
+            }
+          ]
+        },
+        "C": {
+          "fixed": {
+            "mean": 2.062896877527237,
+            "median": 2.063907027244568
+          },
+          "oracle": {
+            "mean": 2.0624041656653085,
+            "median": 2.063907027244568
+          },
+          "transfer": {
+            "mean": 2.0630345394213996,
+            "median": 2.0654799938201904
+          },
+          "oracle_gain": {
+            "mean": 0.0004927118619283041,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": -0.00013766189416249594,
+            "median": 0.0
+          },
+          "switches": 13,
+          "largest_transfer_regret": [
+            {
+              "id": "02115",
+              "seed": "1",
+              "fixed": 2.064244270324707,
+              "oracle": 2.064244270324707,
+              "transfer": 2.0717873573303223,
+              "oracle_gain": 0.0,
+              "transfer_gain": -0.007543087005615234,
+              "switched": true
+            },
+            {
+              "id": "01402",
+              "seed": "2",
+              "fixed": 2.0621871948242188,
+              "oracle": 2.0621871948242188,
+              "transfer": 2.0697216987609863,
+              "oracle_gain": 0.0,
+              "transfer_gain": -0.007534503936767578,
+              "switched": true
+            },
+            {
+              "id": "01402",
+              "seed": "0",
+              "fixed": 2.072706699371338,
+              "oracle": 2.066986083984375,
+              "transfer": 2.072706699371338,
+              "oracle_gain": 0.005720615386962891,
+              "transfer_gain": 0.0,
+              "switched": true
+            }
+          ]
+        }
+      },
+      "remaining112": {
+        "reference": {
+          "fixed": {
+            "mean": 2.048567620061693,
+            "median": 2.0594780445098877
+          },
+          "oracle": {
+            "mean": 2.0457562013041404,
+            "median": 2.0569727420806885
+          },
+          "transfer": {
+            "mean": 2.0457562013041404,
+            "median": 2.0569727420806885
+          },
+          "oracle_gain": {
+            "mean": 0.0028114187575521924,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.0028114187575521924,
+            "median": 0.0
+          },
+          "switches": 0,
+          "largest_transfer_regret": [
+            {
+              "id": "03014",
+              "seed": "0",
+              "fixed": 2.0618491172790527,
+              "oracle": 2.0617456436157227,
+              "transfer": 2.0617456436157227,
+              "oracle_gain": 0.00010347366333007812,
+              "transfer_gain": 0.00010347366333007812,
+              "switched": false
+            },
+            {
+              "id": "03270",
+              "seed": "0",
+              "fixed": 2.0614173412323,
+              "oracle": 2.0610415935516357,
+              "transfer": 2.0610415935516357,
+              "oracle_gain": 0.0003757476806640625,
+              "transfer_gain": 0.0003757476806640625,
+              "switched": false
+            },
+            {
+              "id": "03329",
+              "seed": "0",
+              "fixed": 2.0443334579467773,
+              "oracle": 2.042630910873413,
+              "transfer": 2.042630910873413,
+              "oracle_gain": 0.0017025470733642578,
+              "transfer_gain": 0.0017025470733642578,
+              "switched": false
+            }
+          ]
+        },
+        "P": {
+          "fixed": {
+            "mean": 2.0497428363277796,
+            "median": 2.0601226091384888
+          },
+          "oracle": {
+            "mean": 2.046849036145778,
+            "median": 2.058316707611084
+          },
+          "transfer": {
+            "mean": 2.047358245012306,
+            "median": 2.058316707611084
+          },
+          "oracle_gain": {
+            "mean": 0.0028938001820019315,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.002384591315473829,
+            "median": 0.0
+          },
+          "switches": 43,
+          "largest_transfer_regret": [
+            {
+              "id": "09438",
+              "seed": "1",
+              "fixed": 1.945334553718567,
+              "oracle": 1.945334553718567,
+              "transfer": 2.018798828125,
+              "oracle_gain": 0.0,
+              "transfer_gain": -0.0734642744064331,
+              "switched": true
+            },
+            {
+              "id": "08225",
+              "seed": "0",
+              "fixed": 2.0198888778686523,
+              "oracle": 1.9767088890075684,
+              "transfer": 2.0198888778686523,
+              "oracle_gain": 0.043179988861083984,
+              "transfer_gain": 0.0,
+              "switched": true
+            },
+            {
+              "id": "12172",
+              "seed": "1",
+              "fixed": 2.045750141143799,
+              "oracle": 2.045750141143799,
+              "transfer": 2.0536317825317383,
+              "oracle_gain": 0.0,
+              "transfer_gain": -0.007881641387939453,
+              "switched": true
+            }
+          ]
+        },
+        "F": {
+          "fixed": {
+            "mean": 2.051366425341084,
+            "median": 2.0628143548965454
+          },
+          "oracle": {
+            "mean": 2.0467358142847107,
+            "median": 2.0607484579086304
+          },
+          "transfer": {
+            "mean": 2.0486306551666487,
+            "median": 2.061368227005005
+          },
+          "oracle_gain": {
+            "mean": 0.004630611056373233,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.002735770174435207,
+            "median": 0.0
+          },
+          "switches": 80,
+          "largest_transfer_regret": [
+            {
+              "id": "04830",
+              "seed": "1",
+              "fixed": 1.511167287826538,
+              "oracle": 1.5093575716018677,
+              "transfer": 1.6143500804901123,
+              "oracle_gain": 0.0018097162246704102,
+              "transfer_gain": -0.10318279266357422,
+              "switched": true
+            },
+            {
+              "id": "13141",
+              "seed": "1",
+              "fixed": 1.9478631019592285,
+              "oracle": 1.9478631019592285,
+              "transfer": 2.0460164546966553,
+              "oracle_gain": 0.0,
+              "transfer_gain": -0.09815335273742676,
+              "switched": true
+            },
+            {
+              "id": "14703",
+              "seed": "0",
+              "fixed": 2.0148794651031494,
+              "oracle": 1.9651203155517578,
+              "transfer": 2.035496234893799,
+              "oracle_gain": 0.0497591495513916,
+              "transfer_gain": -0.020616769790649414,
+              "switched": true
+            }
+          ]
+        },
+        "C": {
+          "fixed": {
+            "mean": 2.04408231874307,
+            "median": 2.0526740550994873
+          },
+          "oracle": {
+            "mean": 2.0402322624410902,
+            "median": 2.0517284870147705
+          },
+          "transfer": {
+            "mean": 2.0427497557940937,
+            "median": 2.0517433881759644
+          },
+          "oracle_gain": {
+            "mean": 0.0038500563019797916,
+            "median": 0.0
+          },
+          "transfer_gain": {
+            "mean": 0.0013325629489762442,
+            "median": 0.0
+          },
+          "switches": 90,
+          "largest_transfer_regret": [
+            {
+              "id": "09438",
+              "seed": "2",
+              "fixed": 2.033405303955078,
+              "oracle": 1.7924816608428955,
+              "transfer": 2.0228989124298096,
+              "oracle_gain": 0.24092364311218262,
+              "transfer_gain": 0.010506391525268555,
+              "switched": true
+            },
+            {
+              "id": "09438",
+              "seed": "1",
+              "fixed": 1.878343105316162,
+              "oracle": 1.878343105316162,
+              "transfer": 2.0116922855377197,
+              "oracle_gain": 0.0,
+              "transfer_gain": -0.13334918022155762,
+              "switched": true
+            },
+            {
+              "id": "09029",
+              "seed": "2",
+              "fixed": 2.0515761375427246,
+              "oracle": 1.9861072301864624,
+              "transfer": 2.0515761375427246,
+              "oracle_gain": 0.06546890735626221,
+              "transfer_gain": 0.0,
+              "switched": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  "t2_minus_random": {
+    "local_20": -0.0006364470766496289,
+    "remove_fg_20": 6.569107160300958e-05,
+    "remove_bg_20": -0.0016258017037265985,
+    "local_24": -0.0011069057381572506,
+    "remove_fg_24": 6.835542054992384e-05,
+    "remove_bg_24": -0.0014946963471462135
+  },
+  "skips": {
+    "missing_class": 5742,
+    "small_region": 2142,
+    "empty_mask": 0
+  },
+  "self_checks": 17700,
+  "control_min": 0.9939193725585938,
+  "t3_class_equal": {
+    "dinov2_vitl14_hpi_p16/20/P/correct": {
+      "own_abs": 0.0007261237721684776,
+      "other_abs": 5.656626730314928e-05
+    },
+    "dinov2_vitl14_hpi_p16/20/P/wrong": {
+      "own_abs": 0.0006576430435194195,
+      "other_abs": 9.970763917561704e-05
+    },
+    "dinov2_vitl14_hpi_p16/20/F/correct": {
+      "own_abs": 0.0007897312606034378,
+      "other_abs": 5.7426647199812116e-05
+    },
+    "dinov2_vitl14_hpi_p16/20/F/wrong": {
+      "own_abs": 0.0007400747721772478,
+      "other_abs": 0.00011490208390369621
+    },
+    "dinov2_vitl14_hpi_p16/20/other/correct": {
+      "own_abs": 0.0025753023748793288,
+      "other_abs": 0.00017636480220588202
+    },
+    "dinov2_vitl14_hpi_p16/20/other/wrong": {
+      "own_abs": 0.002578105369390353,
+      "other_abs": 0.0003664321737169388
+    },
+    "dinov2_vitl14_hpi_p16/20/zero/correct": {
+      "own_abs": 0.003595371225636447,
+      "other_abs": 0.00023818327921762978
+    },
+    "dinov2_vitl14_hpi_p16/20/zero/wrong": {
+      "own_abs": 0.004009317658360777,
+      "other_abs": 0.0005343957353671957
+    },
+    "dinov2_vitl14_hpi_p16/24/P/correct": {
+      "own_abs": 0.0001875710677877253,
+      "other_abs": 8.746265662959339e-06
+    },
+    "dinov2_vitl14_hpi_p16/24/P/wrong": {
+      "own_abs": 0.000139850854113937,
+      "other_abs": 2.1565054411062405e-05
+    },
+    "dinov2_vitl14_hpi_p16/24/F/correct": {
+      "own_abs": 0.0005009655469325386,
+      "other_abs": 2.3081250661093666e-05
+    },
+    "dinov2_vitl14_hpi_p16/24/F/wrong": {
+      "own_abs": 0.00037768639020352207,
+      "other_abs": 5.5677004639418673e-05
+    },
+    "dinov2_vitl14_hpi_p16/24/other/correct": {
+      "own_abs": 0.002755504582816194,
+      "other_abs": 0.0001554974381668889
+    },
+    "dinov2_vitl14_hpi_p16/24/other/wrong": {
+      "own_abs": 0.00327630817362681,
+      "other_abs": 0.0004059531819049035
+    },
+    "dinov2_vitl14_hpi_p16/24/zero/correct": {
+      "own_abs": 0.0021573238997569686,
+      "other_abs": 0.00011938650457778717
+    },
+    "dinov2_vitl14_hpi_p16/24/zero/wrong": {
+      "own_abs": 0.002509618899412973,
+      "other_abs": 0.00032650130687579434
+    },
+    "dinov3_vitl16/20/P/correct": {
+      "own_abs": 0.0006279208344054681,
+      "other_abs": 3.638844360826699e-05
+    },
+    "dinov3_vitl16/20/P/wrong": {
+      "own_abs": 0.00046859820223570353,
+      "other_abs": 6.876232601960446e-05
+    },
+    "dinov3_vitl16/20/F/correct": {
+      "own_abs": 0.000559620885635614,
+      "other_abs": 4.156017159647608e-05
+    },
+    "dinov3_vitl16/20/F/wrong": {
+      "own_abs": 0.0004904719401797226,
+      "other_abs": 7.589889265393109e-05
+    },
+    "dinov3_vitl16/20/other/correct": {
+      "own_abs": 0.0011566123429815889,
+      "other_abs": 7.633835384692176e-05
+    },
+    "dinov3_vitl16/20/other/wrong": {
+      "own_abs": 0.0010689255674883329,
+      "other_abs": 0.00014793527029479495
+    },
+    "dinov3_vitl16/20/zero/correct": {
+      "own_abs": 0.002872762921409619,
+      "other_abs": 0.00019595201360018613
+    },
+    "dinov3_vitl16/20/zero/wrong": {
+      "own_abs": 0.002862769133143078,
+      "other_abs": 0.000389989901951485
+    },
+    "dinov3_vitl16/24/P/correct": {
+      "own_abs": 2.6559474771687558e-05,
+      "other_abs": 1.800827029430771e-06
+    },
+    "dinov3_vitl16/24/P/wrong": {
+      "own_abs": 3.052817260780155e-05,
+      "other_abs": 4.775238752647063e-06
+    },
+    "dinov3_vitl16/24/F/correct": {
+      "own_abs": 5.9822944736802404e-05,
+      "other_abs": 4.778464040041519e-06
+    },
+    "dinov3_vitl16/24/F/wrong": {
+      "own_abs": 6.621269734180237e-05,
+      "other_abs": 1.0537432143219623e-05
+    },
+    "dinov3_vitl16/24/other/correct": {
+      "own_abs": 0.0005785611054323694,
+      "other_abs": 3.329301398032284e-05
+    },
+    "dinov3_vitl16/24/other/wrong": {
+      "own_abs": 0.0006263003756448368,
+      "other_abs": 8.897956670114634e-05
+    },
+    "dinov3_vitl16/24/zero/correct": {
+      "own_abs": 0.0005298765173745834,
+      "other_abs": 3.4548906276975e-05
+    },
+    "dinov3_vitl16/24/zero/wrong": {
+      "own_abs": 0.0005520023342775243,
+      "other_abs": 8.352389416639846e-05
+    }
+  }
+}
