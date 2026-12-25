@@ -1,0 +1,332 @@
+{
+  "accepted": true,
+  "git_sha": "e2ca6f82d9e502c04970bd885507254c23764c07",
+  "archive_sha256": "75dc831e355cf6544c0fda8ebdc2a9ae64c7a1ea56d855fcdaf5a66189aac481",
+  "jobs": {
+    "dinov3_vitl16_I5_s0": {
+      "completed_updates": 500,
+      "counts": {
+        "requested": {
+          "F": 507,
+          "C": 511,
+          "P": 982
+        },
+        "actual": {
+          "F": 507,
+          "C": 511,
+          "P": 982
+        },
+        "fallback_c": 0,
+        "fallback_rate": 0.0,
+        "empty_overlap": 0,
+        "skipped_views": 0
+      },
+      "replay": {
+        "reloaded_two": true,
+        "replay_steps": 10,
+        "inputs_equal": true,
+        "max_parameter_diff": 0.000619168858975172,
+        "max_loss_diff": 0.007907867431640625
+      },
+      "training_hours": 0.0667032675910741,
+      "steady_updates_per_s": 2.1571873236613257,
+      "sources_per_s": 8.628749294645303,
+      "views_per_s": 17.257498589290606,
+      "steady_seconds_per_update": 0.4635666031555997,
+      "decoder_calls": 1000,
+      "peak_allocated_bytes": 7404630016,
+      "peak_reserved_bytes": 7952400384,
+      "target_data_accessed": false,
+      "formal_updates": 0,
+      "first_loss": 143.60103607177734,
+      "last_loss": 32.19137001037598,
+      "train_sha256": "ce3d4a81a35a45a0af35f4154c79ee51a58445a010c4bf17cc5b29b4afbfe315"
+    },
+    "dinov3_vitl16_I2_s0": {
+      "completed_updates": 500,
+      "counts": {
+        "requested": {
+          "C": 2000
+        },
+        "actual": {
+          "C": 2000
+        },
+        "fallback_c": 0,
+        "fallback_rate": 0.0,
+        "empty_overlap": 0,
+        "skipped_views": 0
+      },
+      "replay": {
+        "reloaded_two": true,
+        "replay_steps": 10,
+        "inputs_equal": true,
+        "max_parameter_diff": 0.0005983226001262665,
+        "max_loss_diff": 0.02393341064453125
+      },
+      "training_hours": 0.06704582270545265,
+      "steady_updates_per_s": 2.1379474185632916,
+      "sources_per_s": 8.551789674253166,
+      "views_per_s": 17.103579348506333,
+      "steady_seconds_per_update": 0.46773835096094346,
+      "decoder_calls": 1000,
+      "peak_allocated_bytes": 7385654272,
+      "peak_reserved_bytes": 8004829184,
+      "target_data_accessed": false,
+      "formal_updates": 0,
+      "first_loss": 143.46549224853516,
+      "last_loss": 33.045515060424805,
+      "train_sha256": "e75474b7739ceb93c26f9db7b53e8e74010a8d71bb38f8371c322818f2bb1219"
+    },
+    "dinov3_vitl16_I4_s0": {
+      "completed_updates": 500,
+      "counts": {
+        "requested": {
+          "P": 1315,
+          "C": 685
+        },
+        "actual": {
+          "P": 1315,
+          "C": 685
+        },
+        "fallback_c": 0,
+        "fallback_rate": 0.0,
+        "empty_overlap": 0,
+        "skipped_views": 0
+      },
+      "replay": {
+        "reloaded_two": true,
+        "replay_steps": 10,
+        "inputs_equal": true,
+        "max_parameter_diff": 0.00046170130372047424,
+        "max_loss_diff": 0.02800750732421875
+      },
+      "training_hours": 0.0671135259900863,
+      "steady_updates_per_s": 2.139375566659667,
+      "sources_per_s": 8.557502266638668,
+      "views_per_s": 17.115004533277336,
+      "steady_seconds_per_update": 0.4674261104895009,
+      "decoder_calls": 1000,
+      "peak_allocated_bytes": 7406094336,
+      "peak_reserved_bytes": 8006926336,
+      "target_data_accessed": false,
+      "formal_updates": 0,
+      "first_loss": 143.49024200439453,
+      "last_loss": 31.67638111114502,
+      "train_sha256": "0de9f20e2cfbfa7fac5bac4e049fb64463e179f27c855ed1a422f91aa8b89eec"
+    },
+    "dinov3_vitl16_I0_s0": {
+      "completed_updates": 500,
+      "counts": {
+        "requested": {
+          "P": 2000
+        },
+        "actual": {
+          "P": 2000
+        },
+        "fallback_c": 0,
+        "fallback_rate": 0.0,
+        "empty_overlap": 0,
+        "skipped_views": 0
+      },
+      "replay": {
+        "reloaded_two": true,
+        "replay_steps": 10,
+        "inputs_equal": true,
+        "max_parameter_diff": 0.0006085764616727829,
+        "max_loss_diff": 0.0041656494140625
+      },
+      "training_hours": 0.06702259847894311,
+      "steady_updates_per_s": 2.141154159635212,
+      "sources_per_s": 8.564616638540848,
+      "views_per_s": 17.129233277081696,
+      "steady_seconds_per_update": 0.4670378335441152,
+      "decoder_calls": 1000,
+      "peak_allocated_bytes": 7402786816,
+      "peak_reserved_bytes": 8009023488,
+      "target_data_accessed": false,
+      "formal_updates": 0,
+      "first_loss": 143.62606048583984,
+      "last_loss": 32.55963134765625,
+      "train_sha256": "263dc0d9d82e58668438675501076c09d5bf3b3f7bf3107af23a9dff7c6283b8"
+    },
+    "dinov3_vitl16_I1_s0": {
+      "completed_updates": 500,
+      "counts": {
+        "requested": {
+          "F": 2000
+        },
+        "actual": {
+          "F": 2000
+        },
+        "fallback_c": 0,
+        "fallback_rate": 0.0,
+        "empty_overlap": 0,
+        "skipped_views": 0
+      },
+      "replay": {
+        "reloaded_two": true,
+        "replay_steps": 10,
+        "inputs_equal": true,
+        "max_parameter_diff": 0.0005098202382214367,
+        "max_loss_diff": 0.048610687255859375
+      },
+      "training_hours": 0.0667435938704552,
+      "steady_updates_per_s": 2.1512069485921357,
+      "sources_per_s": 8.604827794368543,
+      "views_per_s": 17.209655588737085,
+      "steady_seconds_per_update": 0.46485532256878087,
+      "decoder_calls": 1000,
+      "peak_allocated_bytes": 7402786816,
+      "peak_reserved_bytes": 8009023488,
+      "target_data_accessed": false,
+      "formal_updates": 0,
+      "first_loss": 143.92489624023438,
+      "last_loss": 32.38242149353027,
+      "train_sha256": "7f9583ea360903fcc55cc8945aa511f614a16a1612beef6620fc2dfaff0a9a72"
+    },
+    "dinov3_vitl16_I3_s0": {
+      "completed_updates": 500,
+      "counts": {
+        "requested": {
+          "P": 1315,
+          "F": 685
+        },
+        "actual": {
+          "P": 1315,
+          "F": 685
+        },
+        "fallback_c": 0,
+        "fallback_rate": 0.0,
+        "empty_overlap": 0,
+        "skipped_views": 0
+      },
+      "replay": {
+        "reloaded_two": true,
+        "replay_steps": 10,
+        "inputs_equal": true,
+        "max_parameter_diff": 0.0005771666765213013,
+        "max_loss_diff": 0.007137298583984375
+      },
+      "training_hours": 0.06653862248795728,
+      "steady_updates_per_s": 2.1559430796382824,
+      "sources_per_s": 8.62377231855313,
+      "views_per_s": 17.24754463710626,
+      "steady_seconds_per_update": 0.46383413803660206,
+      "decoder_calls": 1000,
+      "peak_allocated_bytes": 7402786816,
+      "peak_reserved_bytes": 8009023488,
+      "target_data_accessed": false,
+      "formal_updates": 0,
+      "first_loss": 143.7607879638672,
+      "last_loss": 32.15788269042969,
+      "train_sha256": "16318705ba86f876274520383afb7e971c0a4d664e732bcbf3e7fd95e1470e2b"
+    },
+    "dinov2_vitl14_hpi_p16_I5_s0": {
+      "completed_updates": 500,
+      "counts": {
+        "requested": {
+          "F": 507,
+          "C": 511,
+          "P": 982
+        },
+        "actual": {
+          "F": 507,
+          "C": 511,
+          "P": 982
+        },
+        "fallback_c": 0,
+        "fallback_rate": 0.0,
+        "empty_overlap": 0,
+        "skipped_views": 0
+      },
+      "replay": {
+        "reloaded_two": true,
+        "replay_steps": 10,
+        "inputs_equal": true,
+        "max_parameter_diff": 0.0005116472020745277,
+        "max_loss_diff": 0.0035552978515625
+      },
+      "training_hours": 0.06414061429496441,
+      "steady_updates_per_s": 2.240678411945009,
+      "sources_per_s": 8.962713647780037,
+      "views_per_s": 17.925427295560073,
+      "steady_seconds_per_update": 0.4462934059028824,
+      "decoder_calls": 1000,
+      "peak_allocated_bytes": 7412583936,
+      "peak_reserved_bytes": 7960788992,
+      "target_data_accessed": false,
+      "formal_updates": 0,
+      "first_loss": 143.0839080810547,
+      "last_loss": 34.15008735656738,
+      "train_sha256": "83011cc0c00e6068ab458eaaa9b2381a838ee73e1990fcf7c96c14ebec3c5cea"
+    }
+  },
+  "config_sha256": "60613057e640332aa35421f6ba885d5b3b62435fcc27d320a842d4bd20eb40c6",
+  "pipeline": [
+    {
+      "type": "RandomChoiceResize",
+      "scales": [
+        409,
+        460,
+        512,
+        409,
+        460,
+        512,
+        563,
+        614,
+        665,
+        716,
+        768,
+        819,
+        870,
+        921,
+        972,
+        1024
+      ],
+      "resize_type": "ResizeShortestEdge",
+      "max_size": 2048
+    },
+    {
+      "type": "RandomCrop",
+      "crop_size": [
+        512,
+        512
+      ],
+      "cat_max_ratio": 0.75
+    },
+    {
+      "type": "RandomFlip",
+      "prob": 0.5
+    },
+    {
+      "type": "PhotoMetricDistortion"
+    }
+  ],
+  "environment": {
+    "runtime": {
+      "torch": "2.7.0+cu128",
+      "cuda": "12.8",
+      "transformers": "4.56.1",
+      "mmcv": "2.1.0",
+      "mmengine": "0.10.7",
+      "mmdet": "3.3.0",
+      "mmseg": "1.2.2"
+    },
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "gpu_bytes": 50866487296,
+    "python": "3.12.16 | packaged by Anaconda, Inc. | (main, Oct 26 2026, 20:21:38) [GCC 14.3.0]",
+    "rein_sha": "dc063429c4dadc0da9c6252b3db22fc55a9882ab"
+  },
+  "source": {
+    "manifest_sha256": {
+      "gta5_source_train.txt": "c33c1316eb1e547199aa0be79f749d6af9a7c8a39d6ab40313e410b1fe021ac9",
+      "gta5_source_val.txt": "57dec87d8081f50162e29738a7052cd014404d23bf6cd2268c77b23bc0f011cb"
+    },
+    "train_count": 22469,
+    "val_count": 2497,
+    "source_validation": "gta5_holdout",
+    "target_data_accessed": false
+  },
+  "formal_updates": 0,
+  "target_data_accessed": false
+}

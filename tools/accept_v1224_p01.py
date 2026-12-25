@@ -27,8 +27,8 @@ def digest(data):
     return sha256(data).hexdigest()
 
 
-def read_archive(folder, expected):
-    archive = folder / "p01_return.tar.gz"
+def read_archive(folder, expected, *, stem="p01_return"):
+    archive = folder / (stem + ".tar.gz")
     checksum = digest(archive.read_bytes())
     require((folder / (archive.name + ".sha256")).read_text().split() == [checksum, archive.name],
             "External archive checksum mismatch")
@@ -39,7 +39,7 @@ def read_archive(folder, expected):
             require(name in expected and name not in files and item.isfile()
                     and 0 < item.size < 8 * 1024**2, f"Unexpected archive entry {name}")
             data = tar.extractfile(item).read()
-            local = folder / "p01_return" / name
+            local = folder / stem / name
             require(len(data) == item.size and (not local.exists() or local.read_bytes() == data),
                     f"Unpacked file differs at {name}")
             files[name] = data
