@@ -53,18 +53,18 @@ def view_counts(rows):
                 skipped_views=sum(r["skipped_views"] for r in rows))
 
 
-def check_history(rows, step):
-    if len(rows) != step or any(row["step"] != i+1 or not math.isfinite(row["loss"])
-                                for i, row in enumerate(rows)):
+def check_history(rows, step, *, offset=0):
+    if not 0 <= offset <= step or len(rows) != step-offset or any(
+            row["step"] != i+1 or not math.isfinite(row["loss"]) for i, row in enumerate(rows, offset)):
         raise ValueError("Missing or invalid P02 updates")
     cursors = [t["cursor"] for row in rows for t in row["samples"]]
-    if any(len(r["samples"]) != 4 for r in rows) or cursors != list(range(4*step)):
+    if any(len(r["samples"]) != 4 for r in rows) or cursors != list(range(4*offset, 4*step)):
         raise ValueError("Source cursor discontinuity")
 
 
-def save_checkpoint(path, identity, model, optimizer, scheduler, rows, replay):
-    step = len(rows)
-    check_history(rows, step)
+def save_checkpoint(path, identity, model, optimizer, scheduler, rows, replay, *, offset=0):
+    step = offset + len(rows)
+    check_history(rows, step, offset=offset)
     if scheduler.last_epoch != step:
         raise ValueError("Scheduler cursor mismatch")
     kind, keys, pos, gauss, cached = np.random.get_state()
@@ -81,13 +81,13 @@ def save_checkpoint(path, identity, model, optimizer, scheduler, rows, replay):
     os.replace(tmp, path)
 
 
-def restore(path, identity, model, optimizer, scheduler, *, allowed_steps):
+def restore(path, identity, model, optimizer, scheduler, *, allowed_steps, window_size=None):
     state = torch.load(path, weights_only=True, map_location="cpu")
     step = state["step"]
     if (state["identity"] != identity or step not in allowed_steps
             or state["scheduler"]["last_epoch"] != step or state["cursor"] != 4*step):
         raise ValueError("Wrong checkpoint identity or position")
-    check_history(state["rows"], step)
+    check_history(state["rows"], step, offset=0 if window_size is None else step-window_size)
     load_scs_trainable_state(model, state["model"])
     optimizer.load_state_dict(state["optimizer"])
     scheduler.load_state_dict(state["scheduler"])

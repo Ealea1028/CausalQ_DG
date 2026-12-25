@@ -1,0 +1,17 @@
+{
+  "stage": "P02-formal",
+  "smoke_archive_sha256": "75dc831e355cf6544c0fda8ebdc2a9ae64c7a1ea56d855fcdaf5a66189aac481",
+  "smoke_config_sha256": "60613057e640332aa35421f6ba885d5b3b62435fcc27d320a842d4bd20eb40c6",
+  "acceptance_sha256": "e635713ae11596c608ec7fee5e7c33793628bccd18d84341ab7e333e99fa0ec6",
+  "acceptance_commit": "593444de75f260d7037f39a9662f9fd01234f9bc",
+  "reuse_smoke": false,
+  "backbone": "dinov3_vitl16",
+  "seed": 0,
+  "arms": ["I5", "I0", "I3", "I4", "I1", "I2"],
+  "source_batch": 4,
+  "total_updates": 40000,
+  "resume_interval": 1000,
+  "candidates": [10000, 20000, 30000, 40000],
+  "selection": "2497 native GTA5 holdout images, 512/341 sliding windows, maximum unrounded mIoU, earlier step on tie",
+  "target_data_accessed": false
+}
