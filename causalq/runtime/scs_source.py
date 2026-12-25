@@ -36,14 +36,15 @@ class ReinPairedSource(Dataset):
         self.geometry = Compose([TRANSFORMS.build(deepcopy(cfg)) for cfg in self.pipeline_config[:3]])
         self.photo = TRANSFORMS.build(deepcopy(self.pipeline_config[3]))
 
-    def __getitem__(self, index):
+    def _raw_sample(self, index):
         if not 0 <= index < len(self):
             raise IndexError(index)
         if self.geometry is None:
             self._build_transforms()
         cursor = self.start + index
         epoch, offset = divmod(cursor, len(self.pairs))
-        pair = self.pairs[epoch_order(len(self.pairs), self.seed, epoch)[offset]]
+        position = epoch_order(len(self.pairs), self.seed, epoch)[offset]
+        pair = self.pairs[position]
         with Image.open(pair.image) as image_file, Image.open(pair.label) as label_file:
             image = image_file.convert("RGB")
             label = align_scale_equivalent_label(image, Image.fromarray(read_index_mask(label_file)))
@@ -51,6 +52,11 @@ class ReinPairedSource(Dataset):
         if np.any((mask != 255) & (mask >= 19)):
             raise ValueError(f"Invalid GTA5 train ID in {pair.sample_id}")
         result = {"img": np.asarray(image)[:, :, ::-1].copy(), "gt_seg_map": mask, "seg_fields": ["gt_seg_map"]}
+        return cursor, position, result
+
+    def __getitem__(self, index):
+        cursor, position, result = self._raw_sample(index)
+        pair = self.pairs[position]
         rng = np.random.get_state()
         try:
             np.random.seed(input_seed(self.seed, cursor, pair.sample_id, "rein_geometry") % 2**32)
